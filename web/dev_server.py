@@ -130,7 +130,7 @@ class Handler(SimpleHTTPRequestHandler):
                 clean = {"device": dev, "t_ms": d.get("t_ms"),
                          "wifi": None if wifi is None else {"ssid": str(wifi.get("ssid") or "")[:64], "rssi": num(wifi.get("rssi"))},
                          "cells": [{"operator": str(c.get("operator") or "")[:40], "mode": str(c.get("mode") or "")[:20],
-                                    "dbm": num(c.get("dbm"))} for c in cells if isinstance(c, dict)]}
+                                    "dbm": num(c.get("dbm")), "note": str(c.get("note") or "")[:60]} for c in cells if isinstance(c, dict)]}
                 with live_lock:
                     live[dev] = {**clean, "_at": time.time()}
                 return self.send_json({"ok": True})

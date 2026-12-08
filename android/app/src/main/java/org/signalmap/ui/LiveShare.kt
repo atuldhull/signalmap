@@ -32,7 +32,7 @@ fun livePayload(device: String, tMs: Long, wifi: WifiSample?, cells: List<ChipIn
     put("t_ms", tMs)
     put("wifi", wifi?.let { JSONObject().put("ssid", it.ssid ?: JSONObject.NULL).put("rssi", it.rssi ?: JSONObject.NULL) } ?: JSONObject.NULL)
     put("cells", JSONArray(cells.map {
-        JSONObject().put("operator", it.title).put("mode", it.badge ?: JSONObject.NULL).put("dbm", it.value ?: JSONObject.NULL)
+        JSONObject().put("operator", it.title).put("mode", it.badge ?: JSONObject.NULL).put("dbm", it.value ?: JSONObject.NULL).put("note", it.detail)
     }))
 }
 

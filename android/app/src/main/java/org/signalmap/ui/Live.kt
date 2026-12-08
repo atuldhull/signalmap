@@ -65,7 +65,7 @@ fun cellChip(subId: Int, name: String?, c: CellSample?, p: Profile): ChipInfo {
     val v = nr ?: c.rsrp
     val lvl = v?.let { level(it, if (nr != null) p.nr else p.lte) }
     val detail = when {
-        c.mode == "NR_NSA" && !c.nrReported -> "4G anchor · 5G hidden by phone"
+        c.mode == "NR_NSA" && !c.nrReported -> "NR not reported · showing LTE"
         nr != null -> "5G SS-RSRP"
         v != null -> "RSRP"
         else -> "no reading"

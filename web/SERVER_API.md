@@ -31,7 +31,7 @@ A phone with "Share live readings" on posts its latest values once a second. The
 ```json
 {"device": "Pixel 7a", "t_ms": 1765200000000,
  "wifi": {"ssid": "Hostel-Net", "rssi": -58},
- "cells": [{"operator": "Jio", "mode": "5G SA", "dbm": -95}]}
+ "cells": [{"operator": "Jio", "mode": "5G SA", "dbm": -95, "note": "5G SS-RSRP"}]}
 ```
 `wifi` is null when not connected. A cell's `dbm` is RSRP for LTE/NSA and SS-RSRP for SA, and is null when the phone reports nothing. Simulated readings are never posted.
 

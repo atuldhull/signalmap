@@ -145,7 +145,7 @@ function renderLive(devices) {
   $('live').innerHTML = devices.map(d => {
     const age = Number(d.age_s) || 0, stale = age > STALE_S;
     const rows = (d.wifi ? liveRow(`Wi-Fi ${esc(d.wifi.ssid)}`, d.wifi.rssi, wifiB) : '<div class="ph-row"><span>Wi-Fi</span><span class="none">Not connected</span><span></span></div>')
-      + (Array.isArray(d.cells) ? d.cells : []).map(c => liveRow(`${esc(c.operator)} <em>${esc(c.mode)}</em>`, c.dbm, cellB)).join('');
+      + (Array.isArray(d.cells) ? d.cells : []).map(c => liveRow(`${esc(c.operator)} <em>${esc(c.mode)}</em>${c.note ? `<small class="note">${esc(c.note)}</small>` : ""}`, c.dbm, cellB)).join('');
     return `<div class="phone${stale ? ' stale' : ''}"><div class="ph-head"><b>${esc(d.device)}</b><span>${stale ? `last seen ${Math.round(age)} s ago` : 'live'}</span></div>${rows}</div>`;
   }).join('');
 }

@@ -184,6 +184,7 @@ dialog#openDlg::backdrop { background: rgba(27,31,59,.45); }
 .phone.stale .ph-head span { color: var(--ink-3); }
 .ph-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 3px 0; font-size: 14px; }
 .ph-row em { font-style: normal; color: var(--ink-3); font-size: 12px; }
+.ph-row .note { display: block; color: var(--ink-3); font-size: 12px; }
 .ph-row b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .ph-row b small { font-size: 12px; color: var(--ink-3); margin-left: 2px; font-weight: 500; }
 .ph-row .none { color: var(--ink-3); }

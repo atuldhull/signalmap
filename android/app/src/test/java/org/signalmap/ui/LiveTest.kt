@@ -20,7 +20,7 @@ class LiveTest {
 
     @Test fun nsaWithoutNrIsLabelledNotMissing() {
         val c = cellChip(2, null, cell("NR_NSA", -97, null, false), profile)
-        assertEquals(ChipInfo("Airtel", "5G NSA", -97, Level.GOOD, "4G anchor · 5G hidden by phone"), c)
+        assertEquals(ChipInfo("Airtel", "5G NSA", -97, Level.GOOD, "NR not reported · showing LTE"), c)
     }
 
     @Test fun noDataIsNeutral() {
@@ -43,13 +43,14 @@ class LaptopAddrTest {
 class LivePayloadTest {
     @Test fun carriesNamesAndValuesOnly() {
         val wifi = org.signalmap.core.WifiSample(0, "connected", "hashed-bssid", "Hostel-Net", -61, 5180, null, null)
-        val cells = listOf(ChipInfo("Jio", "5G SA", -97, null, ""), ChipInfo("Airtel", null, null, null, ""))
+        val cells = listOf(ChipInfo("Jio", "5G SA", -97, null, "5G SS-RSRP"), ChipInfo("Airtel", null, null, null, ""))
         val j = livePayload("Pixel", 5, wifi, cells)
         assertEquals("Pixel", j.getString("device")); assertEquals(5L, j.getLong("t_ms"))
         assertEquals("Hostel-Net", j.getJSONObject("wifi").getString("ssid")); assertEquals(-61, j.getJSONObject("wifi").getInt("rssi"))
         val c = j.getJSONArray("cells")
         assertEquals(listOf("Jio", "5G SA", -97), listOf(c.getJSONObject(0).get("operator"), c.getJSONObject(0).get("mode"), c.getJSONObject(0).get("dbm")))
         assertEquals(true, c.getJSONObject(1).isNull("mode") && c.getJSONObject(1).isNull("dbm"))
+        assertEquals("5G SS-RSRP", c.getJSONObject(0).getString("note"))
         assertEquals(false, j.toString().contains("hashed-bssid"))
     }
 
