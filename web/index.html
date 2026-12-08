@@ -3,47 +3,75 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SignalMap dashboard</title>
+  <title>SignalMap</title>
+  <meta name="theme-color" content="#1B1F3B">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%226%22 fill=%22%230F766E%22/%3E%3Cpath fill=%22white%22 d=%22M12 13.2c-2.3 0-4.2 1.9-4.2 4.2 0 3.1 4.2 6.6 4.2 6.6s4.2-3.5 4.2-6.6c0-2.3-1.9-4.2-4.2-4.2z%22/%3E%3Cpath fill=%22none%22 stroke=%22white%22 stroke-width=%222%22 stroke-linecap=%22round%22 d=%22M7.8 10.2a6 6 0 0 1 8.4 0%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="styles.css">
-  <meta name="theme-color" content="#14213D">
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
 </head>
 <body>
-  <header>
-    <div class="brand"><span class="logo" aria-hidden="true"></span><h1>SignalMap</h1><span class="sub">Coverage dashboard</span></div>
-    <div class="controls">
-      <label class="field">Showing <select id="target"></select></label>
-      <label class="toggle" id="compareWrap"><input type="checkbox" id="compare"><span>Compare</span></label>
-      <label class="field vs">vs <select id="target2"></select></label>
-      <label class="toggle"><input type="checkbox" id="showGrid" checked><span>Heatmap</span></label>
-      <label class="toggle"><input type="checkbox" id="showClasses" checked><span>Problem areas</span></label>
-      <label class="toggle"><input type="checkbox" id="showPoints" checked><span>Readings</span></label>
+  <header class="bar">
+    <div class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13.2c-2.3 0-4.2 1.9-4.2 4.2 0 3.1 4.2 6.6 4.2 6.6s4.2-3.5 4.2-6.6c0-2.3-1.9-4.2-4.2-4.2zm0 5.9a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4z"/><path class="arc" d="M7.8 10.2a6 6 0 0 1 8.4 0M5 7.3a10 10 0 0 1 14 0"/></svg>SignalMap</div>
+    <label class="pick"><span>Map</span><select id="target"></select></label>
+    <label class="chip" id="compareWrap"><input type="checkbox" id="compare"><span>Compare</span></label>
+    <label class="pick vs"><span>with</span><select id="target2"></select></label>
+    <div class="layers" role="group" aria-label="Layers">
+      <label class="chip"><input type="checkbox" id="showGrid" checked><span>Heatmap</span></label>
+      <label class="chip"><input type="checkbox" id="showClasses" checked><span>Problem zones</span></label>
+      <label class="chip"><input type="checkbox" id="showPoints" checked><span>Readings</span></label>
     </div>
     <span id="status"></span>
   </header>
+
   <main>
-    <div class="maps"><div id="map"></div><div id="map2"></div></div>
-    <aside>
-      <section class="card">
-        <h2>Summary</h2>
+    <section class="stage">
+      <div class="sheets">
+        <div id="map" class="sheet"></div>
+        <div id="map2" class="sheet"></div>
+        <div id="terrain" class="sheet"></div>
+      </div>
+      <div class="deck">
+        <button id="play" class="play" aria-label="Replay the walk">
+          <svg viewBox="0 0 24 24" class="i-play"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+          <svg viewBox="0 0 24 24" class="i-pause"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+        </button>
+        <input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="Walk timeline">
+        <span id="clock">0:00</span>
+        <div class="viewswitch" role="group" aria-label="View">
+          <button id="v2d" aria-pressed="true">Plan</button><button id="v3d" aria-pressed="false">3D terrain</button>
+        </div>
+      </div>
+      <div class="ribbon" aria-label="Signal scale">
+        <div class="ribbon-head"><span id="scaleTitle"></span><span id="scaleSource"></span></div>
+        <div class="track" id="track">
+          <div class="needle" id="needle" hidden><span></span></div>
+          <div class="needle two" id="needle2" hidden><span></span></div>
+        </div>
+        <div class="ticks" id="ticks"></div>
+      </div>
+    </section>
+
+    <aside class="inspector">
+      <section>
+        <h2>At this spot</h2>
+        <div id="spot"><p class="hint">Point at the plan to read any 2 m square, or press play to replay the walk.</p></div>
+      </section>
+      <section>
+        <h2>Coverage</h2>
         <div id="summary"></div>
       </section>
-      <section class="card">
-        <h2 id="legendTitle">Legend</h2>
-        <ul id="legend"></ul>
-        <p class="note" id="legendSource"></p>
-        <p class="note">Wi-Fi and cellular use separate scales; never compare their numbers.</p>
-        <p class="note"><span class="dash"></span> Dashed outline = problem area (outage, weak signal, poor quality or slow).</p>
-      </section>
-      <section class="card">
-        <h2>Zones</h2>
+      <section>
+        <h2>Problem zones</h2>
         <ul id="zones"></ul>
       </section>
+      <p class="foot">Hatched squares were never visited, so they get no verdict. Wi-Fi and mobile signal use separate scales and are never compared with each other.</p>
     </aside>
   </main>
-  <svg width="0" height="0" style="position:absolute">
-    <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="8" height="8" fill="#e3e6ea"/><line x1="0" y1="0" x2="0" y2="8" stroke="#8894a3" stroke-width="3"/>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="7" height="7" fill="#EEF0F3"/><line x1="0" y1="0" x2="0" y2="7" stroke="#A9B1BD" stroke-width="2"/>
     </pattern></defs>
   </svg>
   <script src="vendor/leaflet.js"></script>
