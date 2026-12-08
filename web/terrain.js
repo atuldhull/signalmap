@@ -1,14 +1,15 @@
-// 3D signal terrain: the floor plan lies flat; every surveyed 2 m square is a column whose height is its
-// signal strength, so weak areas read as low ground. Unvisited squares get no column (no data, no verdict).
-// A glass "cut-off" plane can be raised to any dBm level: whatever stays under it is below the cut-off.
+// 3D view of the floor as a cut-away house: walls at room height, the signal heatmap painted on the floor.
+// "Signal terrain" mode raises a smooth surface whose height is the signal strength (weak areas are low
+// ground) and turns the walls to glass. Unvisited squares get no surface: no data, no verdict.
 // Coordinates: three.js x = floor x (m), z = floor y (m, downwards on the plan), y = up.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/three/OrbitControls.js';
 
-const MAX_H = 7;          // metres of column height for the strongest signal on the scale
-const WALL_H = 2.4;       // walls drawn at room height, so the building reads at a glance
-const FLY_MS = 800;
-const INK = 0x1b1f3b, MINT = 0x7fd3c7, TEAL = 0x0f766e;
+const MAX_H = 7;                 // terrain height for the strongest signal on the scale
+const WALL_H = 2.6, WALL_T = 0.16, OUTER_T = 0.3;
+const S = 4;                     // terrain mesh subdivisions per analysis square
+const FLY_MS = 800, PULSE_MS = 1400;
+const INK = 0x1b1f3b, MINT = 0x7fd3c7, TEAL = 0x0f766e, WALL = 0xf6f4f0;
 
 export function createTerrain(el) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -19,37 +20,47 @@ export function createTerrain(el) {
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa4b2, 1.5));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa4b2, 1.35));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 4;
-  sun.shadow.bias = -0.0005;
+  sun.shadow.radius = 5;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.47;   // never look from under the floor
+  controls.minDistance = 5;
 
-  // Fixed helpers, reused for every map
-  const marker = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
-    new THREE.LineBasicMaterial({ color: INK }));
+  // ---- helpers reused for every walk ----
+  const marker = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: INK }));
   const water = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial(
     { color: MINT, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15 }));
   water.rotation.x = -Math.PI / 2;
   const walker = new THREE.Group();
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.6, 24, 16),
-    new THREE.MeshStandardMaterial({ color: TEAL, emissive: TEAL, emissiveIntensity: 0.35 }));
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 8), new THREE.MeshBasicMaterial({ color: INK }));
-  walker.add(ball, stem);
+  const person = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: TEAL, roughness: 0.5 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.85, 6, 14), bodyMat);
+  body.position.y = 0.66;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+  head.position.y = 1.45;
+  [body, head].forEach(m => { m.castShadow = true; person.add(m); });
+  const pulseMat = new THREE.MeshBasicMaterial({ color: TEAL, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const pulse = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 48), pulseMat);
+  pulse.rotation.x = -Math.PI / 2;
+  person.scale.setScalar(1.7);   // a little larger than life, so it reads at building scale
+  walker.add(person, pulse);
   [marker, water, walker].forEach(o => { o.visible = false; scene.add(o); });
 
-  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), v3 = new THREE.Vector3();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let group = null, columns = null, floorMesh = null, items = [], hoverCb = null, clickCb = null;
-  let home = null, fly = null, markIdx = -1, walkAt = null, cutY = null, last = 0, down = null;
+  let group = null, mode = 'house', floorMesh = null, heatMesh = null, heatTex = null, rampTex = null;
+  let surface = null, skirt = null, nodes = null, grid = null, wallMat = null, walls = [], labels = [];
+  let hoverCb = null, clickCb = null, home = null, fly = null, markXY = null, walkAt = null, tNow = null;
+  let cutY = null, last = 0, down = null;
 
   function size() {
     const w = el.clientWidth || 1, h = el.clientHeight || 1;
@@ -59,15 +70,6 @@ export function createTerrain(el) {
   }
   new ResizeObserver(size).observe(el);
 
-  function writeHeights() {
-    items.forEach((it, i) => {
-      const h = Math.max(0.001, it.cur);
-      p.set(it.cx, h / 2, it.cz); sc.set(1, h, 1);
-      columns.setMatrixAt(i, m4.compose(p, q, sc));
-    });
-    columns.instanceMatrix.needsUpdate = true;
-  }
-
   function dispose(o) {
     o.traverse(n => {
       n.geometry?.dispose();
@@ -75,93 +77,218 @@ export function createTerrain(el) {
     });
   }
 
-  /**
-   * cells: [{x, y, g, value, color, t}] visited squares only (t = when the walk first reached it);
-   * zones: [[x,y]...] polygons; walls: [[[x,y],[x,y]]...]; w, h: floor size; all in metres.
-   * heightOf(dBm) → 0..1; hoverCb([x,y] | null); clickCb([x,y]).
-   */
-  function show({ imageUrl, w, h, cells, zones, walls, heightOf, hoverCb: hc, clickCb: cc }) {
-    if (group) { scene.remove(group); dispose(group); }
-    group = new THREE.Group();
-    hoverCb = hc; clickCb = cc;
+  // ---- signal terrain: a smooth surface over visited squares, with skirts down to the floor ----
+  function buildSurface({ g, nx, ny, visited, t }, sample) {
+    const NX = nx * S + 1, NY = ny * S + 1;
+    const vis = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && visited[j * nx + i] === 1;
+    const idx = new Int32Array(NX * NY).fill(-1), pos = [], uv = [], full = [], reach = [];
+    for (let J = 0; J < NY; J++) for (let I = 0; I < NX; I++) {
+      const is = I % S === 0 ? [I / S - 1, I / S] : [Math.floor(I / S)];
+      const js = J % S === 0 ? [J / S - 1, J / S] : [Math.floor(J / S)];
+      let tMin = Infinity, any = false;
+      for (const i of is) for (const j of js) if (vis(i, j)) { any = true; tMin = Math.min(tMin, t[j * nx + i]); }
+      if (!any) continue;
+      const x = (I / S) * g, z = (J / S) * g, n = sample(x, z);
+      if (!Number.isFinite(n)) continue;
+      idx[J * NX + I] = full.length;
+      pos.push(x, 0, z); uv.push(Math.min(0.999, Math.max(0, n)), 0.5);
+      full.push(Math.max(0.03, n) * MAX_H); reach.push(tMin);
+    }
+    const node = (I, J) => idx[J * NX + I];
+    const index = [], sPos = [], sUv = [], sRef = [], sIndex = [];
+    const strip = (a, b) => {               // vertical wall from the surface edge a→b down to the floor
+      if (a < 0 || b < 0) return;
+      const base = sPos.length / 3;
+      for (const top of [true, false]) for (const n of [a, b]) { sPos.push(pos[n * 3], 0, pos[n * 3 + 2]); sUv.push(uv[n * 2], 0.5); sRef.push(top ? n : -1); }
+      sIndex.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!vis(i, j)) continue;
+      for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+        const I = i * S + a, J = j * S + b, p00 = node(I, J), p10 = node(I + 1, J), p01 = node(I, J + 1), p11 = node(I + 1, J + 1);
+        if (p00 >= 0 && p10 >= 0 && p01 >= 0 && p11 >= 0) index.push(p00, p01, p10, p10, p01, p11);
+      }
+      for (let a = 0; a < S; a++) {
+        if (!vis(i, j - 1)) strip(node(i * S + a, j * S), node(i * S + a + 1, j * S));
+        if (!vis(i, j + 1)) strip(node(i * S + a, (j + 1) * S), node(i * S + a + 1, (j + 1) * S));
+        if (!vis(i - 1, j)) strip(node(i * S, j * S + a), node(i * S, j * S + a + 1));
+        if (!vis(i + 1, j)) strip(node((i + 1) * S, j * S + a), node((i + 1) * S, j * S + a + 1));
+      }
+    }
+    const geo = (p, u, ix) => {
+      const gm = new THREE.BufferGeometry();
+      gm.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      gm.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+      gm.setIndex(ix);
+      return gm;
+    };
+    surface = new THREE.Mesh(geo(pos, uv, index), new THREE.MeshStandardMaterial({ map: rampTex, roughness: 0.55 }));
+    skirt = new THREE.Mesh(geo(sPos, sUv, sIndex), new THREE.MeshStandardMaterial({ map: rampTex, color: 0xb3b9c4, roughness: 0.8, side: THREE.DoubleSide }));
+    [surface, skirt].forEach(m => { m.castShadow = m.receiveShadow = true; m.visible = false; group.add(m); });
+    const n = full.length;
+    nodes = { full: Float32Array.from(full), t: Float32Array.from(reach), cur: new Float32Array(n), target: new Float32Array(n),
+      ref: Int32Array.from(sRef), idx, NX, NY };
+  }
 
-    const tex = new THREE.TextureLoader().load(imageUrl);
+  function writeHeights() {
+    const p = surface.geometry.attributes.position, q = skirt.geometry.attributes.position;
+    for (let n = 0; n < nodes.cur.length; n++) p.array[n * 3 + 1] = nodes.cur[n];
+    for (let k = 0; k < nodes.ref.length; k++) if (nodes.ref[k] >= 0) q.array[k * 3 + 1] = nodes.cur[nodes.ref[k]];
+    for (const m of [surface, skirt]) {
+      m.geometry.attributes.position.needsUpdate = true;
+      m.geometry.computeVertexNormals();
+      m.geometry.computeBoundingSphere();   // keeps hover picking right as the surface moves
+    }
+  }
+
+  /** Current terrain height (m) at the floor point [x, y]; 0 in house mode or off the surface. */
+  function heightAt(x, y) {
+    if (!nodes || !grid) return 0;
+    const I = Math.round((x / grid.g) * S), J = Math.round((y / grid.g) * S);
+    if (I < 0 || J < 0 || I >= nodes.NX || J >= nodes.NY) return 0;
+    const n = nodes.idx[J * nodes.NX + I];
+    return n >= 0 ? nodes.cur[n] : 0;
+  }
+
+  function setTargets() {
+    if (!nodes) return;
+    for (let n = 0; n < nodes.full.length; n++)
+      nodes.target[n] = mode === 'terrain' && (tNow == null || nodes.t[n] <= tNow) ? nodes.full[n] : 0;
+  }
+
+  function applyMode() {
+    const glass = mode === 'terrain';
+    if (wallMat) {
+      wallMat.transparent = glass; wallMat.opacity = glass ? 0.28 : 1; wallMat.depthWrite = !glass; wallMat.needsUpdate = true;
+      walls.forEach(w => { w.castShadow = !glass; });
+    }
+    water.visible = glass && cutY != null;
+    setTargets();
+  }
+
+  /**
+   * imageUrl: plan image; w, h: floor size; walls: [[[x,y],...]] polylines; outline: walkable-area polygon,
+   * drawn as the outer walls; zones: [{poly, label}]; grid: {g, nx, ny, visited, t} per analysis square;
+   * sample(x, y) → 0..1 signal on the scale (NaN off the data); heat: canvas of the floor heatmap covering
+   * heatSize [w, h] metres; ramp: RGBA colour ramp along the scale; hoverCb([x,y] | null); clickCb([x,y]).
+   * All lengths in metres.
+   */
+  function show(o) {
+    if (group) { scene.remove(group); dispose(group); }
+    labels.forEach(l => l.el.remove());
+    labels = []; walls = [];
+    group = new THREE.Group();
+    hoverCb = o.hoverCb; clickCb = o.clickCb; grid = o.grid;
+    const { w, h } = o;
+
+    // the floor: a slab lying on the table, the plan on top, the heatmap painted over it
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, h), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }));
+    slab.position.set(w / 2, -0.151, h / 2);
+    slab.castShadow = slab.receiveShadow = true;
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(w * 4, h * 4), new THREE.ShadowMaterial({ opacity: 0.16 }));
+    table.rotation.x = -Math.PI / 2; table.position.set(w / 2, -0.31, h / 2); table.receiveShadow = true;
+    const tex = new THREE.TextureLoader().load(o.imageUrl);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.set(w / 2, 0, h / 2);
-    floorMesh.receiveShadow = true;
-    group.add(floorMesh);
+    floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.set(w / 2, 0, h / 2); floorMesh.receiveShadow = true;
+    heatTex = new THREE.CanvasTexture(o.heat);
+    heatTex.colorSpace = THREE.SRGBColorSpace;
+    heatTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const [hw, hh] = o.heatSize;
+    heatMesh = new THREE.Mesh(new THREE.PlaneGeometry(hw, hh), new THREE.MeshStandardMaterial(
+      { map: heatTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+    heatMesh.rotation.x = -Math.PI / 2; heatMesh.position.set(hw / 2, 0.01, hh / 2); heatMesh.receiveShadow = true;
+    group.add(slab, table, floorMesh, heatMesh);
 
-    const g = cells[0]?.g ?? 2;
-    items = cells.map(c => {
-      const full = heightOf(c.value) * MAX_H;
-      return { ...c, cx: c.x + g / 2, cz: c.y + g / 2, full, target: full, cur: reduceMotion ? full : 0 };
-    });
-    columns = new THREE.InstancedMesh(new THREE.BoxGeometry(g * 0.9, 1, g * 0.9),
-      new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0 }), Math.max(items.length, 1));
-    columns.count = items.length;
-    columns.castShadow = columns.receiveShadow = true;
-    items.forEach((it, i) => columns.setColorAt(i, new THREE.Color(it.color)));
-    group.add(columns);
-
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
-    const edgeMat = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.55 });
-    (walls || []).forEach(([[x1, y1], [x2, y2]]) => {
-      const len = Math.hypot(x2 - x1, y2 - y1);
+    // walls at room height, with dark tops like a cut-away model
+    wallMat = new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.85 });
+    const capMat = new THREE.MeshStandardMaterial({ color: INK, roughness: 0.6 });
+    const segs = [];
+    (o.walls || []).forEach(line => Array.isArray(line) && line.forEach((p, i) => { if (i) segs.push([line[i - 1], p, WALL_T]); }));
+    const ol = Array.isArray(o.outline) ? o.outline : [];
+    ol.forEach((p, i) => segs.push([p, ol[(i + 1) % ol.length], OUTER_T]));
+    segs.forEach(([a, b, t]) => {
+      if (!Array.isArray(a) || !Array.isArray(b) || ![a[0], a[1], b[0], b[1]].every(Number.isFinite)) return;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 0.05) return;
-      const box = new THREE.BoxGeometry(len, WALL_H, 0.16);
-      const wall = new THREE.Mesh(box, wallMat);
-      wall.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), edgeMat));
-      wall.position.set((x1 + x2) / 2, WALL_H / 2, (y1 + y2) / 2);
-      wall.rotation.y = -Math.atan2(y2 - y1, x2 - x1);
-      group.add(wall);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(len + t, WALL_H, t), wallMat);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(len + t + 0.01, 0.05, t + 0.01), capMat);
+      cap.position.y = WALL_H / 2 + 0.025;
+      wall.add(cap);
+      wall.position.set((a[0] + b[0]) / 2, WALL_H / 2, (a[1] + b[1]) / 2);
+      wall.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+      wall.castShadow = wall.receiveShadow = true;
+      group.add(wall); walls.push(wall);
     });
 
-    zones.forEach(poly => {
-      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(poly.map(([x, y]) => new THREE.Vector3(x, 0.06, y))),
+    // problem zones: dashed outline on the floor, label floating over it
+    (o.zones || []).forEach(z => {
+      if (!Array.isArray(z.poly) || z.poly.length < 3) return;
+      const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(z.poly.map(([x, y]) => new THREE.Vector3(x, 0.04, y))),
         new THREE.LineDashedMaterial({ color: INK, dashSize: 0.8, gapSize: 0.5 }));
       line.computeLineDistances();
       group.add(line);
+      const div = document.createElement('div');
+      div.className = 'zone3d'; div.textContent = z.label;
+      el.appendChild(div);
+      const n = z.poly.length;
+      labels.push({ el: div, pos: new THREE.Vector3(z.poly.reduce((s, p) => s + p[0], 0) / n, 0.3, z.poly.reduce((s, p) => s + p[1], 0) / n) });
     });
+
+    rampTex = new THREE.DataTexture(new Uint8Array(o.ramp), o.ramp.length / 4, 1);
+    rampTex.magFilter = rampTex.minFilter = THREE.NearestFilter;
+    rampTex.colorSpace = THREE.SRGBColorSpace;
+    rampTex.needsUpdate = true;
+    buildSurface(o.grid, o.sample);
     scene.add(group);
 
     const d = Math.max(w, h);
-    sun.position.set(w / 2 - d * 0.4, d * 1.1, h / 2 + d * 0.6);
+    sun.position.set(w / 2 - d * 0.45, d * 1.1, h / 2 + d * 0.55);
     sun.target.position.set(w / 2, 0, h / 2);
-    Object.assign(sun.shadow.camera, { left: -d * 0.8, right: d * 0.8, top: d * 0.8, bottom: -d * 0.8, near: 0.5, far: d * 3 });
+    Object.assign(sun.shadow.camera, { left: -d * 0.9, right: d * 0.9, top: d * 0.9, bottom: -d * 0.9, near: 0.5, far: d * 3 });
     sun.shadow.camera.updateProjectionMatrix();
     water.scale.set(w, h, 1);
     water.position.set(w / 2, water.position.y, h / 2);
+    controls.maxDistance = d * 4;
 
-    home = { target: new THREE.Vector3(w / 2, 0, h / 2), pos: new THREE.Vector3(w / 2 - d * 0.32, d * 0.82, h / 2 + d * 1.02) };
+    home = { target: new THREE.Vector3(w / 2, 0, h / 2), pos: new THREE.Vector3(w / 2 - d * 0.28, d * 0.86, h / 2 + d * 0.86) };
     fly = null;
     controls.target.copy(home.target); camera.position.copy(home.pos); controls.update();
-    markIdx = -1; marker.visible = false; walkAt = null; walker.visible = false;
+    markXY = null; marker.visible = false; walkAt = null; tNow = null; walker.visible = false;
     size();
-    writeHeights();
+    applyMode();
+    if (reduceMotion) { nodes.cur.set(nodes.target); writeHeights(); }
   }
 
-  /** Raise the glass plane to a 0..1 height (same scale as the columns), or hide it with null. */
+  /** 'house' (heatmap on the floor, solid walls) or 'terrain' (signal as height, glass walls). */
+  function setMode(m) { mode = m === 'terrain' ? 'terrain' : 'house'; applyMode(); }
+
+  /** Repaint the floor heatmap (and the terrain colours) after a cut-off, highlight or replay change. */
+  function setHeat(canvas, ramp) {
+    if (!heatTex) return;
+    heatTex.image = canvas; heatTex.needsUpdate = true;
+    if (ramp && rampTex && ramp.length === rampTex.image.data.length) { rampTex.image.data.set(ramp); rampTex.needsUpdate = true; }
+  }
+
+  /** Raise the glass cut-off plane to a 0..1 height on the signal scale (terrain mode), or hide it with null. */
   function setCut(h01) {
-    if (h01 == null) { water.visible = false; cutY = null; return; }
-    if (!water.visible) water.position.y = 0;      // rises from the floor the first time
-    water.visible = true; cutY = h01 * MAX_H;
+    if (h01 == null) { cutY = null; water.visible = false; return; }
+    if (!water.visible) water.position.y = 0;      // rises from the floor
+    cutY = h01 * MAX_H;
+    water.visible = mode === 'terrain';
   }
 
-  /** Replay: only squares reached by time t stand; the walker floats over [x, y]. null = whole walk. */
-  function setTime(t, xy) {
-    items.forEach(it => { it.target = t == null || it.t <= t ? it.full : 0; });
-    walkAt = t == null ? null : xy;
+  /** Replay: only ground reached by time t stands; the walker is at [x, y] with its reading's colour. null = whole walk. */
+  function setTime(t, xy, color) {
+    tNow = t; walkAt = t == null ? null : xy;
     walker.visible = !!walkAt;
+    if (color) pulseMat.color.set(color);
+    setTargets();
   }
 
-  /** Outline the square whose centre is [x, y] (null clears). */
-  function mark(xy) {
-    markIdx = xy ? items.findIndex(i => Math.abs(i.cx - xy[0]) < 1e-6 && Math.abs(i.cz - xy[1]) < 1e-6) : -1;
-    marker.visible = markIdx >= 0;
-  }
+  /** Outline the analysis square under the floor point [x, y] (null clears). */
+  function mark(xy) { markXY = xy; marker.visible = !!xy; }
 
   function flyTo(toT, toP) {
     if (reduceMotion) { controls.target.copy(toT); camera.position.copy(toP); return; }
@@ -180,10 +307,8 @@ export function createTerrain(el) {
     const r = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
-    const hit = items.length ? ray.intersectObject(columns)[0] : null;
-    if (hit && hit.instanceId != null) { const it = items[hit.instanceId]; return [it.cx, it.cz]; }
-    const f = ray.intersectObject(floorMesh)[0];
-    return f ? [f.point.x, f.point.z] : null;
+    const hit = (mode === 'terrain' && surface.visible && ray.intersectObject(surface)[0]) || ray.intersectObject(floorMesh)[0];
+    return hit ? [hit.point.x, hit.point.z] : null;
   }
   const cv = renderer.domElement;
   cv.addEventListener('pointermove', e => hoverCb && hoverCb(pick(e)));
@@ -196,26 +321,29 @@ export function createTerrain(el) {
   cv.addEventListener('dblclick', resetView);
 
   renderer.setAnimationLoop(now => {
-    const k = reduceMotion ? 1 : 1 - Math.exp(-(now - (last || now)) / 110);   // frame-rate independent easing
+    const k = reduceMotion ? 1 : 1 - Math.exp(-(now - (last || now)) / 120);   // frame-rate independent easing
     last = now;
-    if (columns) {
-      let moved = false;
-      for (const it of items) {
-        const dv = it.target - it.cur;
-        if (dv) { it.cur = Math.abs(dv) < 0.005 ? it.target : it.cur + dv * k; moved = true; }
+    if (nodes) {
+      let moved = false, top = 0;
+      for (let n = 0; n < nodes.cur.length; n++) {
+        const dv = nodes.target[n] - nodes.cur[n];
+        if (dv) { nodes.cur[n] = Math.abs(dv) < 0.004 ? nodes.target[n] : nodes.cur[n] + dv * k; moved = true; }
+        if (nodes.cur[n] > top) top = nodes.cur[n];
       }
       if (moved) writeHeights();
+      surface.visible = skirt.visible = top > 0.01;
     }
     if (cutY != null) water.position.y += (cutY - water.position.y) * k;
-    if (markIdx >= 0) {
-      const it = items[markIdx], hh = Math.max(0.05, it.cur) + 0.06;
-      marker.scale.set(it.g * 0.96, hh, it.g * 0.96); marker.position.set(it.cx, hh / 2, it.cz);
+    if (markXY && grid) {
+      const g = grid.g, cx = (Math.floor(markXY[0] / g) + 0.5) * g, cz = (Math.floor(markXY[1] / g) + 0.5) * g;
+      const hh = Math.max(0.12, heightAt(cx, cz) + 0.06);
+      marker.scale.set(g * 0.98, hh, g * 0.98); marker.position.set(cx, hh / 2, cz);
     }
     if (walkAt) {
-      const it = items.find(i => Math.abs(i.cx - walkAt[0]) <= i.g / 2 && Math.abs(i.cz - walkAt[1]) <= i.g / 2);
-      const top = (it ? it.cur : 0) + 1.2;
-      walker.position.set(walkAt[0], 0, walkAt[1]);
-      ball.position.y = top; stem.scale.y = top; stem.position.y = top / 2;
+      const y = heightAt(walkAt[0], walkAt[1]);
+      walker.position.set(walkAt[0], y + 0.02, walkAt[1]);
+      const p = reduceMotion ? 0.5 : (now % PULSE_MS) / PULSE_MS;
+      pulse.scale.setScalar(1 + p * 1.6); pulseMat.opacity = 0.9 * (1 - p);
     }
     if (fly) {
       const t = Math.min(1, (now - fly.t0) / FLY_MS), e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
@@ -223,8 +351,15 @@ export function createTerrain(el) {
       if (t >= 1) fly = null;
     }
     controls.update();
+    const W = el.clientWidth, H = el.clientHeight;
+    labels.forEach(l => {
+      v3.copy(l.pos).project(camera);
+      const on = v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05;
+      l.el.style.display = on ? '' : 'none';
+      if (on) l.el.style.transform = `translate(${((v3.x + 1) / 2) * W}px, ${((1 - v3.y) / 2) * H}px) translate(-50%, -50%)`;
+    });
     renderer.render(scene, camera);
   });
 
-  return { show, setCut, setTime, mark, focus, resetView, resize: size };
+  return { show, setMode, setHeat, setCut, setTime, mark, focus, resetView, resize: size };
 }

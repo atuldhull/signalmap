@@ -188,3 +188,11 @@ dialog#openDlg::backdrop { background: rgba(27,31,59,.45); }
 .ph-row b small { font-size: 12px; color: var(--ink-3); margin-left: 2px; font-weight: 500; }
 .ph-row .none { color: var(--ink-3); }
 .ph-row .lvl { font-size: 13px; }
+
+/* ---- smooth heatmap + 3D house ---- */
+.leaflet-image-layer.heat { box-shadow: none; background: transparent; }
+.shape { display: none; }
+body.three .shape { display: flex; }
+#terrain { position: relative; overflow: hidden; }
+.zone3d { position: absolute; left: 0; top: 0; pointer-events: none; background: #fff; border: 1.5px solid var(--ink); border-radius: 6px;
+  font-weight: 600; font-size: 13px; padding: 2px 8px; white-space: nowrap; box-shadow: 0 2px 8px rgba(27,31,59,.18); }

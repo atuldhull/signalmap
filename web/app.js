@@ -16,7 +16,8 @@ const $ = id => document.getElementById(id);
 
 let profile, sessions = [], results = [], floorGeo = null, terrain = null;
 let cut = null, cutKind = null, pinned = null;
-let source = null;   // where the open walk came from: { label, url(name), load(), dispose?() }   // cut-off in dBm (null = off); pinned spot [x, y] in metres
+let source = null;
+let hiBand = null, shape3d = 'house';   // band highlighted from the scale; 3D look: 'house' or 'terrain'   // where the open walk came from: { label, url(name), load(), dispose?() }   // cut-off in dBm (null = off); pinned spot [x, y] in metres
 const kindOf = t => t.split(':')[0];
 const nameOf = t => kindOf(t) === 'wifi' ? `Wi-Fi ${t.slice(5)}` : t.slice(5);
 const getJson = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} (${r.status})`); return r.json(); };
@@ -84,6 +85,100 @@ const heightOf = (v, b) => Math.max(0.03, pct(v, b) / 100);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);   // data text → safe HTML
 const curBands = () => bands(shown()[0].target);
 
+// ---------- smooth heatmap: the 2 m analysis grid drawn as colour bands with contour lines ----------
+// Exact at every square's centre, blended only between neighbouring visited squares; unvisited stays empty.
+const RAMP_N = 256, MAX_RASTER_PX = 600000;
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+/** RGBA colour per 1/256 of the scale: band colours, with cut-off and highlight fading. */
+function ramp(b, { cut: c = null, only = null } = {}) {
+  const out = new Uint8ClampedArray(RAMP_N * 4), step = (b.hi - b.lo) / RAMP_N;
+  for (let i = 0; i < RAMP_N; i++) {
+    const v = b.lo + step * (i + 0.5), band = bandFor(v, b);
+    let rgb = hexRgb(band.color), a = 175;
+    if (only && band !== only) { rgb = rgb.map(x => Math.round(x * 0.25 + 232 * 0.75)); a = 110; }
+    if (c != null) a = v < c ? 235 : 26;
+    out.set([...rgb, a], i * 4);
+  }
+  return out;
+}
+/** When the walk first came within 4 m of a point (else its closest pass): replay reveals it then. */
+function reachedAt(pos, cx, cy) {
+  let best = Infinity, bd = Infinity;
+  for (const p of pos) { const d = Math.hypot(p.x_m - cx, p.y_m - cy); if (d <= 4) return p.t_ms; if (d < bd) { bd = d; best = p.t_ms; } }
+  return best;
+}
+function valueGrid(res) {
+  if (res._grid) return res._grid;
+  const g = res.cell_m, nx = Math.max(1, Math.ceil(floorGeo.wM / g - 1e-9)), ny = Math.max(1, Math.ceil(floorGeo.hM / g - 1e-9));
+  const v = new Float32Array(nx * ny).fill(NaN), visited = new Uint8Array(nx * ny), t = new Float32Array(nx * ny).fill(Infinity);
+  const pos = sessions[0].positions.filter(p => [p.x_m, p.y_m, p.t_ms].every(Number.isFinite));
+  res.cells.forEach(c => {
+    if (c.class === 'INSUFFICIENT' || !Number.isFinite(c.value)) return;
+    const i = Math.round(c.x / g), j = Math.round(c.y / g), k = j * nx + i;
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return;
+    v[k] = c.value; visited[k] = 1; t[k] = reachedAt(pos, (i + 0.5) * g, (j + 0.5) * g);
+  });
+  return (res._grid = { g, nx, ny, v, visited, t });
+}
+/** Signal at floor point (x, y): bilinear between visited square centres. own = only inside a visited square. */
+function interp(G, x, y, own) {
+  const { g, nx, ny, v } = G, ci = Math.floor(x / g), cj = Math.floor(y / g);
+  if (own && (ci < 0 || cj < 0 || ci >= nx || cj >= ny || !G.visited[cj * nx + ci])) return NaN;
+  const u = x / g - 0.5, w = y / g - 0.5, i0 = Math.floor(u), j0 = Math.floor(w), fx = u - i0, fy = w - j0;
+  let s = 0, n = 0;
+  for (const [di, dj, k] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
+    const i = i0 + di, j = j0 + dj;
+    if (k > 0 && i >= 0 && j >= 0 && i < nx && j < ny && G.visited[j * nx + i]) { s += k * v[j * nx + i]; n += k; }
+  }
+  return n > 0 ? s / n : NaN;
+}
+/** The heatmap as a canvas in floor metres (origin top-left). until = only squares reached by then (replay). */
+function heatCanvas(res, { until = Infinity } = {}) {
+  const G = valueGrid(res), b = bands(res.target), R = ramp(b, { cut, only: hiBand });
+  const wM = G.nx * G.g, hM = G.ny * G.g, k = Math.min(10, Math.sqrt(MAX_RASTER_PX / (wM * hM)));
+  const W = Math.max(1, Math.round(wM * k)), H = Math.max(1, Math.round(hM * k));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), d = img.data, span = b.hi - b.lo;
+  const bandOf = Int8Array.from({ length: RAMP_N }, (_, i) => b.list.indexOf(bandFor(b.lo + span * (i + 0.5) / RAMP_N, b)));
+  const pxBand = new Int8Array(W * H).fill(-1);
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const x = (px + 0.5) / k, y = (py + 0.5) / k;
+    if (until < Infinity && !(G.t[Math.floor(y / G.g) * G.nx + Math.floor(x / G.g)] <= until)) continue;
+    const val = interp(G, x, y, true);
+    if (Number.isNaN(val)) continue;
+    const qi = Math.max(0, Math.min(RAMP_N - 1, Math.floor(((val - b.lo) / span) * RAMP_N))), q = qi * 4, o = (py * W + px) * 4;
+    d[o] = R[q]; d[o + 1] = R[q + 1]; d[o + 2] = R[q + 2]; d[o + 3] = R[q + 3];
+    pxBand[py * W + px] = bandOf[qi];
+  }
+  // contour lines: one pixel wherever the band changes between neighbours (a threshold crossing)
+  for (let i = 0; i < W * H; i++) {
+    const bb = pxBand[i];
+    if (bb < 0) continue;
+    const right = (i + 1) % W ? pxBand[i + 1] : -1, below = i + W < W * H ? pxBand[i + W] : -1;
+    if ((right >= 0 && right !== bb) || (below >= 0 && below !== bb)) { d.set([27, 31, 59, 190], i * 4); }
+  }
+  ctx.putImageData(img, 0, 0);
+  return { canvas: cv, wM, hM };
+}
+/** The smooth layer needs an unrotated plan (an image overlay is axis-aligned); otherwise squares are drawn. */
+const axisAligned = () => { const [a, b, , d, e] = floorGeo.f.calibration.affine; return b === 0 && d === 0 && a > 0 && e > 0; };
+function paintHeat(view) {
+  if (!view.heatLayer || !view.res) return;
+  view.heatLayer.setUrl(heatCanvas(view.res).canvas.toDataURL());
+}
+function refresh3d() {
+  if (!threeD || !terrain || !results.length) return;
+  const res = shown()[0];
+  terrain.setHeat(heatCanvas(res).canvas, ramp(bands(res.target), { only: hiBand }));
+}
+/** Point at a band on the scale to show only that band. */
+function setHighlight(band) {
+  if (band === hiBand) return;
+  hiBand = band;
+  views.forEach((v, i) => (!i || comparing()) && paintHeat(v));
+  refresh3d();
+}
+
 // ---------- cut-off: drag along the scale; squares below it stay lit, the rest fade ----------
 function setCut(v) {
   const b = curBands();
@@ -95,8 +190,8 @@ function setCut(v) {
     n.querySelector('span').textContent = `Below ${cut}`;
     n.setAttribute('aria-valuenow', cut); n.setAttribute('aria-valuetext', `${cut} dBm`);
   }
-  views.forEach(applyCut);
-  if (threeD && terrain) terrain.setCut(cut == null ? null : heightOf(cut, b));
+  views.forEach((v, i) => (!i || comparing()) && applyCut(v));
+  if (threeD && terrain) { terrain.setCut(cut == null ? null : heightOf(cut, b)); refresh3d(); }
   renderSide();
 }
 function cutFromPointer(e) {
@@ -106,6 +201,7 @@ function cutFromPointer(e) {
   setCut(edge ?? v);
 }
 function applyCut(view) {
+  if (view.heatLayer) return paintHeat(view);
   (view.cells || []).forEach(({ c, poly }) => {
     if (c.value == null || c.class === 'INSUFFICIENT') return;
     poly.setStyle({ fillOpacity: cut == null ? 0.66 : c.value < cut ? 0.92 : 0.1 });
@@ -192,10 +288,16 @@ function drawFloor(view, sess) {
 function renderView(view, res) {
   const b = bands(res.target), g = res.cell_m, ly = view.layers;
   ly.grid.clearLayers(); ly.classes.clearLayers();
-  view.cells = [];
+  view.cells = []; view.res = res; view.heatLayer = null;
+  const smooth = axisAligned();
+  if (smooth) {
+    const h = heatCanvas(res);
+    view.heatLayer = L.imageOverlay(h.canvas.toDataURL(), L.latLngBounds(ll(0, 0), ll(h.wM, h.hM)), { className: 'heat', interactive: false }).addTo(ly.grid);
+  }
   res.cells.forEach(c => {
     const shape = [ll(c.x, c.y), ll(c.x + g, c.y), ll(c.x + g, c.y + g), ll(c.x, c.y + g)];
     const none = c.class === 'INSUFFICIENT' || c.value == null;
+    if (smooth && !none) return;   // drawn by the smooth layer
     view.cells.push({ c, poly: L.polygon(shape, { stroke: false, interactive: false, fillColor: none ? GREY : colorFor(c.value, b), fillOpacity: none ? 1 : 0.66,
       className: none ? 'insufficient' : '' }).addTo(ly.grid) });
   });
@@ -226,7 +328,7 @@ function readSpot(xy) {
   views.forEach(v => { if (v.focus) { v.focus.remove(); v.focus = null; } });
   if (terrain) terrain.mark(null);
   if (!xy) { setNeedle('needle', null); setNeedle('needle2', null); $('spot').innerHTML = `<p class="hint">${threeD
-    ? 'Point at a column to read it. Click to pin it and fly closer; double-click to go back.'
+    ? 'Point at the floor to read any 2 m square. Click to pin it and fly closer; double-click to go back.'
     : 'Point at the plan to read any 2 m square. Click to pin it.'} Press play to replay the walk.</p>`; return; }
   const cells = rs.map(r => cellAt(r, xy[0], xy[1]));
   if (cells.every(c => !c)) return readSpot(null);
@@ -294,7 +396,7 @@ function renderSide() {
 }
 
 // ---------- replay: re-run the walk with its real readings ----------
-let tEnd = 0, playing = false, lastFrame = 0, walker = null;
+let tEnd = 0, playing = false, lastFrame = 0, walker = null, lastReached = -1;
 function replayTo(frac) {
   const res = shown()[0], sess = sessions[0];
   if (!sess || !res) return;
@@ -312,12 +414,19 @@ function replayTo(frac) {
     const p0 = pos[i], p1 = pos[Math.min(i + 1, pos.length - 1)];
     const k = p1.t_ms > p0.t_ms ? Math.min(1, (t - p0.t_ms) / (p1.t_ms - p0.t_ms)) : 0;
     const xy = [p0.x_m + k * (p1.x_m - p0.x_m), p0.y_m + k * (p1.y_m - p0.y_m)], at = ll(...xy);
-    if (threeD && terrain) terrain.setTime(t, xy);
-    else walker = (comparing() ? views : views.slice(0, 1)).map(v => L.marker(at, { icon: L.divIcon({ className: '', html: '<div class="walker"></div>', iconSize: [18, 18] }), interactive: false }).addTo(v.map));
+    if (threeD && terrain) {
+      const reached = valueGrid(res).t.reduce((n, x) => n + (x <= t), 0);
+      if (reached !== lastReached) { lastReached = reached; terrain.setHeat(heatCanvas(res, { until: t }).canvas); }
+      const l = readings(sess, res.target).filter(r => r.t <= t).pop();
+      terrain.setTime(t, xy, l ? colorFor(l.v, b) : null);
+    } else walker = (comparing() ? views : views.slice(0, 1)).map(v => L.marker(at, { icon: L.divIcon({ className: '', html: '<div class="walker"></div>', iconSize: [18, 18] }), interactive: false }).addTo(v.map));
     const last = rs => readings(sess, rs.target).filter(r => r.t <= t).pop();
     const l0 = last(res); setNeedle('needle', l0?.v ?? null, b, comparing() ? nameOf(res.target) : '');
     if (comparing()) { const l1 = last(shown()[1]); setNeedle('needle2', l1?.v ?? null, b, nameOf(shown()[1].target)); }
-  } else { setNeedle('needle', null); setNeedle('needle2', null); if (threeD && terrain) terrain.setTime(null); }
+  } else {
+    setNeedle('needle', null); setNeedle('needle2', null);
+    if (threeD && terrain) { terrain.setTime(null); if (lastReached !== -1) { lastReached = -1; refresh3d(); } }
+  }
   const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   $('clock').textContent = `${mmss(t)} / ${mmss(tEnd)}`;
 }
@@ -349,18 +458,23 @@ async function setThreeD(on) {
   render();
 }
 function showTerrain(res) {
-  const b = bands(res.target), g = res.cell_m, pos = sessions[0].positions.filter(p => p.x_m != null);
-  // When the walk first came within 4 m of a square (else its closest pass): replay raises it then
-  const reached = (cx, cy) => {
-    let best = Infinity, bd = Infinity;
-    for (const p of pos) { const d = Math.hypot(p.x_m - cx, p.y_m - cy); if (d <= 4) return p.t_ms; if (d < bd) { bd = d; best = p.t_ms; } }
-    return best;
-  };
+  const b = bands(res.target), G = valueGrid(res), heat = heatCanvas(res);
   terrain.show({
-    imageUrl: source.url(floorGeo.f.image), w: floorGeo.wM, h: floorGeo.hM, walls: floorGeo.f.walls,
-    cells: res.cells.filter(c => c.value != null).map(c => ({ x: c.x, y: c.y, g, value: c.value, color: colorFor(c.value, b), t: reached(c.x + g / 2, c.y + g / 2) })),
-    zones: res.zones.map(z => z.polygon), heightOf: v => heightOf(v, b), hoverCb: hover, clickCb: clickAt,
+    imageUrl: source.url(floorGeo.f.image), w: floorGeo.wM, h: floorGeo.hM,
+    walls: floorGeo.f.walls, outline: floorGeo.f.accessible_area,   // the walkable outline stands in for the outer walls
+    zones: res.zones.map(z => ({ poly: z.polygon, label: `${z.id} ${PROBLEM[z.class] || z.class}` })),
+    grid: { g: G.g, nx: G.nx, ny: G.ny, visited: G.visited, t: G.t },
+    sample: (x, y) => { const v = interp(G, x, y, false); return Number.isNaN(v) ? NaN : pct(v, b) / 100; },
+    heat: heat.canvas, heatSize: [heat.wM, heat.hM], ramp: ramp(b, { only: hiBand }),
+    hoverCb: hover, clickCb: clickAt,
   });
+  terrain.setMode(shape3d);
+  lastReached = -1;
+}
+function setShape(s) {
+  shape3d = s;
+  $('mHouse').setAttribute('aria-pressed', String(s === 'house')); $('mTerrain').setAttribute('aria-pressed', String(s === 'terrain'));
+  if (terrain) { terrain.setMode(s); terrain.setCut(cut == null ? null : heightOf(cut, curBands())); }
 }
 
 // ---------- wiring ----------
@@ -417,6 +531,14 @@ $('play').onclick = () => play(!playing);
 $('scrub').oninput = () => { play(false); replayTo(+$('scrub').value / 1000); };
 $('v2d').onclick = () => setThreeD(false);
 $('v3d').onclick = () => setThreeD(true);
+$('mHouse').onclick = () => setShape('house');
+$('mTerrain').onclick = () => setShape('terrain');
+$('track').addEventListener('pointermove', e => {   // hover (not drag): highlight the band under the pointer
+  if ($('track').onpointermove || !results.length) return;
+  const r = $('track').getBoundingClientRect(), b = curBands();
+  setHighlight(bandFor(b.lo + (b.hi - b.lo) * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), b));
+});
+$('track').addEventListener('pointerleave', () => results.length && setHighlight(null));
 $('track').addEventListener('pointerdown', e => {
   if (!results.length) return;
   $('track').setPointerCapture(e.pointerId); cutFromPointer(e); $('cut').focus();
