@@ -12,6 +12,7 @@
     #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
     #stage canvas { display: block; touch-action: none; cursor: grab; }
     body.fp #stage canvas { cursor: crosshair; }
+    body.fp .hud { display: none; }   /* the phone in your hand shows the reading */
     .hbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .seg { display: inline-flex; background: #2A2F55; border-radius: 9px; padding: 3px; }
     .seg button { border: 0; background: none; color: #C9CDDC; padding: 5px 12px; border-radius: 7px; cursor: pointer; font-weight: 500; }
@@ -42,6 +43,7 @@
     <label class="pick"><span>Signal</span>
       <select id="target"><option value="cell">Jio (mobile)</option><option value="wifi">Wi-Fi Home-Net</option></select></label>
     <div class="seg" role="group" aria-label="View"><button id="vOver" aria-pressed="true">Overview</button><button id="vFp" aria-pressed="false">First person</button></div>
+    <div class="seg" role="group" aria-label="Map"><button id="mReveal" aria-pressed="true">Map as you walk</button><button id="mWhole" aria-pressed="false">Whole house</button></div>
     <div class="seg" role="group" aria-label="Floors" id="floorsSeg"><button id="fBoth" aria-pressed="true">Both floors</button><button id="fGround" aria-pressed="false">Ground floor only</button></div>
     <button class="go" id="walk">Walk the route</button>
     <span class="note">Example house with made-up readings, to show multi-floor surveys. <a href="index.html">Back to the dashboard</a></span>
@@ -49,7 +51,7 @@
   <main id="stage">
     <div class="hud" aria-live="polite"><div class="where" id="where">Ground floor · Hall</div><div class="val" id="val">–</div><div class="hb" id="band"></div></div>
     <div class="key" id="key"></div>
-    <div class="help" id="help">Drag to turn the house · scroll to zoom · press <kbd>Walk the route</kbd> to follow the walk</div>
+    <div class="help" id="help">Press <kbd>Walk the route</kbd>: the house is mapped as you walk · drag to turn · scroll to zoom</div>
   </main>
   <script type="module" src="house.js"></script>
 </body>

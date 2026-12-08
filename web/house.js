@@ -1,5 +1,9 @@
 // Example two-floor house: made-up readings painted on each floor, a staircase between them, and a walk
 // you can follow from above or in first person (W A S D to walk yourself; the stairs climb on their own).
+// "Map as you walk" starts from a blank site: walls appear as you come near them and the floor is painted
+// with the signal only where you have been, the way a survey builds the map. (A phone cannot see walls
+// from signal strength; here they come from the plan and are revealed as you pass.) In first person you
+// hold a phone whose screen shows the reading where you stand.
 // Thresholds and colours come from contracts/profiles_v1.json, as on the dashboard.
 // Coordinates: x east (m), z south (m, like y on the plan), y up.
 import * as THREE from 'three';
@@ -99,7 +103,10 @@ scene.add(...floors);
 const shade = m => { m.castShadow = m.receiveShadow = true; return m; };
 
 // floor surfaces carrying the heatmap (the upper one has the stairwell cut out)
-const heat = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = W * 12; c.height = D * 12; return c; });
+const PX = 12;   // heatmap pixels per metre
+const canvas = () => { const c = document.createElement('canvas'); c.width = W * PX; c.height = D * PX; return c; };
+const full = [canvas(), canvas()];   // the whole floor's signal
+const heat = [canvas(), canvas()];   // what is shown: all of it, or only where the walk has been
 const heatTex = heat.map(c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
 const ground = shade(new THREE.Mesh(new THREE.BoxGeometry(W, 0.3, D), slabMat));
 ground.position.set(W / 2, -0.15, D / 2);
@@ -120,22 +127,25 @@ floors[1].add(slab1, g1);
 WALLS.forEach((list, level) => list.forEach(w => {
   const [ax, az] = w.a, [bx, bz] = w.b, len = Math.hypot(bx - ax, bz - az);
   const h = w.kind === 'rail' ? RAIL_H : level === 0 ? FH - SLAB : WALL_H, t = w.kind === 'outer' ? 0.3 : w.kind === 'rail' ? 0.08 : 0.16;
-  const m = shade(new THREE.Mesh(new THREE.BoxGeometry(len + t, h, t), wallMat));
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(len + t + 0.01, 0.05, t + 0.01), capMat);
+  const wm = wallMat.clone(), cm = capMat.clone();
+  const m = shade(new THREE.Mesh(new THREE.BoxGeometry(len + t, h, t), wm));
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(len + t + 0.01, 0.05, t + 0.01), cm);
   cap.position.y = h / 2 + 0.025; m.add(cap);
-  const skirting = new THREE.Mesh(new THREE.BoxGeometry(len + t + 0.02, 0.1, t + 0.04), capMat);   // edge where wall meets floor
+  const skirting = new THREE.Mesh(new THREE.BoxGeometry(len + t + 0.02, 0.1, t + 0.04), cm);   // edge where wall meets floor
   skirting.position.y = -h / 2 + 0.05; m.add(skirting);
   m.position.set((ax + bx) / 2, h / 2, (az + bz) / 2);
   m.rotation.y = -Math.atan2(bz - az, bx - ax);
   floors[level].add(m);
-  Object.assign(w, { y0: level * FH, y1: level * FH + h, t });
+  Object.assign(w, { y0: level * FH, y1: level * FH + h, t, level, mesh: m, mats: [wm, cm], seen: 0 });
 }));
+const stairs = new THREE.Group();
+scene.add(stairs);
 const N_STEPS = 16, run = (STAIR.x1 - STAIR.x0) / N_STEPS;
 for (let i = 0; i < N_STEPS; i++) {
   const h = ((i + 1) * FH) / N_STEPS;
   const s = shade(new THREE.Mesh(new THREE.BoxGeometry(run, h, STAIR.z1 - STAIR.z0 - 0.3), new THREE.MeshStandardMaterial({ color: i % 2 ? 0xe9e6e0 : 0xf3f1ec, roughness: 0.8 })));
   s.position.set(STAIR.x0 + (i + 0.5) * run, h / 2, (STAIR.z0 + STAIR.z1) / 2);
-  scene.add(s);
+  stairs.add(s);
 }
 
 // the walker (hidden in first person) and its dotted route
@@ -149,16 +159,122 @@ scene.add(walker);
 
 function paint() {
   const b = bands();
-  heat.forEach((c, level) => {
-    const ctx = c.getContext('2d'), k = c.width / W;
+  full.forEach((c, level) => {
+    const ctx = c.getContext('2d');
     for (let py = 0; py < c.height; py++) for (let px = 0; px < c.width; px++) {
-      const x = (px + 0.5) / k, z = (py + 0.5) / k;
+      const x = (px + 0.5) / PX, z = (py + 0.5) / PX;
       ctx.fillStyle = level === 1 && inStair(x, z) ? '#ffffff' : b.find(q => signal(kind, x, z, level) >= q.min).color;
       ctx.fillRect(px, py, 1, 1);
     }
+  });
+  showMap();
+  $('key').innerHTML = `<b>${kind === 'wifi' ? 'Wi-Fi RSSI' : 'Mobile RSRP'}</b>` + b.map(q => `<div><i style="background:${q.color}"></i>${q.name}${Number.isFinite(q.min) ? ` (from ${q.min} dBm)` : ''}</div>`).join('');
+}
+
+// ---- mapping as you walk: paint near the walker (inside the room it is in), reveal walls it passes ----
+const SEE_M = 1.8, WALL_SEE_M = 3.5, MINT_C = new THREE.Color(0x7fd3c7), WALL_C = new THREE.Color(WALL), INK_C = new THREE.Color(INK);
+let mapping = true, trail = [], walkedM = 0, upperSeen = false, stairsSeen = false;
+function stamp([x, z, level]) {
+  const ctx = heat[level].getContext('2d'), room = ROOMS[level].find(([, a, b, c, d]) => x >= a && x < c && z >= b && z < d);
+  ctx.save();
+  ctx.beginPath();
+  if (room && !inStair(x, z)) { ctx.rect(room[1] * PX, room[2] * PX, (room[3] - room[1]) * PX, (room[4] - room[2]) * PX); ctx.clip(); ctx.beginPath(); }
+  ctx.arc(x * PX, z * PX, SEE_M * PX, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(full[level], 0, 0);
+  ctx.restore();
+  heatTex[level].needsUpdate = true;
+}
+function showMap() {
+  heat.forEach((c, level) => {
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    if (!mapping) ctx.drawImage(full[level], 0, 0);
     heatTex[level].needsUpdate = true;
   });
-  $('key').innerHTML = `<b>${kind === 'wifi' ? 'Wi-Fi RSSI' : 'Mobile RSRP'}</b>` + b.map(q => `<div><i style="background:${q.color}"></i>${q.name}${Number.isFinite(q.min) ? ` (from ${q.min} dBm)` : ''}</div>`).join('');
+  if (mapping) trail.forEach(stamp);
+}
+function setWall(w, a) {   // a: 0 hidden … 1 shown; a fresh wall flashes mint, then settles
+  w.mesh.visible = a > 0.01;
+  const [wm, cm] = w.mats, glass = a < 1;
+  wm.transparent = cm.transparent = glass; wm.opacity = cm.opacity = a; wm.depthWrite = cm.depthWrite = !glass;
+  const flash = mapping ? Math.max(0, 1 - (performance.now() - (w.seenAt || 0)) / 900) : 0;
+  wm.color.copy(WALL_C).lerp(MINT_C, flash); cm.color.copy(INK_C).lerp(MINT_C, flash);
+}
+function resetMap() {
+  trail = []; walkedM = 0; upperSeen = stairsSeen = false;
+  WALLS.flat().forEach(w => { w.seen = mapping ? 0 : 1; w.seenAt = 0; setWall(w, w.seen); });
+  showMap();
+}
+function mapTick(dt, level) {
+  const at = [player.x, player.z, level], prev = trail[trail.length - 1];
+  if (!prev || Math.hypot(at[0] - prev[0], at[1] - prev[1]) > 0.25 || prev[2] !== level) {
+    if (prev && prev[2] === level) walkedM += Math.hypot(at[0] - prev[0], at[1] - prev[1]);
+    trail.push(at); if (mapping) stamp(at);
+  }
+  if (level === 1) upperSeen = true;
+  if (Math.hypot(Math.max(STAIR.x0 - player.x, 0, player.x - STAIR.x1), Math.max(STAIR.z0 - player.z, 0, player.z - STAIR.z1)) < WALL_SEE_M) stairsSeen = true;
+  stairs.visible = !mapping || stairsSeen;
+  updateFloors();
+  for (const w of WALLS.flat()) {
+    if (mapping && w.seen === 0 && Math.abs(player.y - w.level * FH) < 2) {
+      const [ax, az] = w.a, [bx, bz] = w.b, dx = bx - ax, dz = bz - az;
+      const u = Math.min(1, Math.max(0, ((player.x - ax) * dx + (player.z - az) * dz) / (dx * dx + dz * dz)));
+      if (Math.hypot(player.x - ax - u * dx, player.z - az - u * dz) < WALL_SEE_M) { w.seen = 0.02; w.seenAt = performance.now(); }
+    }
+    if (w.seen > 0 && w.seen < 1) w.seen = Math.min(1, w.seen + dt * 2.5);
+    if (w.seen > 0 && (w.seen < 1 || performance.now() - w.seenAt < 1000)) setWall(w, w.seen);
+  }
+}
+
+// ---- the phone in your hand (first person): its screen shows the reading where you stand ----
+const phoneCanvas = document.createElement('canvas');
+phoneCanvas.width = 300; phoneCanvas.height = 620;
+const phoneTex = new THREE.CanvasTexture(phoneCanvas);
+phoneTex.colorSpace = THREE.SRGBColorSpace; phoneTex.anisotropy = 8;
+const rig = new THREE.Group();
+const phone = new THREE.Group();
+phone.add(new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.16, 0.009), new THREE.MeshStandardMaterial({ color: 0x1b1f3b, roughness: 0.35, metalness: 0.2 })));
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.146), new THREE.MeshBasicMaterial({ map: phoneTex, toneMapped: false }));
+screen.position.z = 0.0047; phone.add(screen);
+const skin = new THREE.MeshStandardMaterial({ color: 0xc68a63, roughness: 0.7 });
+const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.07, 0.028), skin); palm.position.set(0.004, -0.085, -0.016);
+const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 4, 8), skin); thumb.position.set(0.04, -0.045, 0.006); thumb.rotation.z = 0.5;
+const fingers = [0, 1, 2].map(i => { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.03, 4, 8), skin); f.position.set(-0.043, -0.03 - i * 0.022, -0.002); f.rotation.z = Math.PI / 2; return f; });
+const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.2, 16), new THREE.MeshStandardMaterial({ color: TEAL, roughness: 0.8 }));
+sleeve.position.set(0.01, -0.2, -0.05); sleeve.rotation.x = 0.9;
+phone.add(palm, thumb, ...fingers, sleeve);
+phone.rotation.set(0.3, -0.18, 0.05);
+rig.add(phone);
+rig.position.set(0.15, -0.16, -0.38);
+camera.add(rig);
+scene.add(camera);
+let shownOnPhone = '';
+function drawPhone(v, b, where) {
+  const key = `${kind}|${v}|${where}|${Math.round(walkedM)}|${mapping}`;
+  if (key === shownOnPhone) return;
+  shownOnPhone = key;
+  const c = phoneCanvas.getContext('2d'), Wd = c.canvas.width, list = bands(), rank = list.length - 1 - list.indexOf(b);
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, Wd, c.canvas.height);
+  c.fillStyle = b.color; c.fillRect(0, 0, Wd, 330);
+  const dark = ['#2c7bb6', '#d7191c'].includes(b.color);
+  c.fillStyle = dark ? '#ffffff' : '#1b1f3b';
+  c.font = '600 22px Barlow, sans-serif'; c.fillText('SignalMap', 22, 42);
+  c.font = '500 26px Barlow, sans-serif'; c.fillText(kind === 'wifi' ? 'Wi-Fi Home-Net' : 'Jio', 22, 104);
+  c.font = '700 96px Barlow, sans-serif'; c.fillText(String(v), 18, 212);
+  c.font = '500 26px Barlow, sans-serif'; c.fillText('dBm', 22, 250);
+  c.font = '700 34px Barlow, sans-serif'; c.fillText(b.name, 22, 305);
+  for (let i = 0; i < 4; i++) {   // signal bars
+    c.fillStyle = i < rank + (list.length === 4 ? 1 : 0) ? (dark ? '#ffffff' : '#1b1f3b') : (dark ? 'rgba(255,255,255,.2)' : 'rgba(27,31,59,.18)');
+    c.fillRect(Wd - 110 + i * 22, 120 - (i + 1) * 18, 14, (i + 1) * 18);
+  }
+  c.fillStyle = '#1b1f3b'; c.font = '600 24px Barlow, sans-serif'; c.fillText(where, 22, 380);
+  c.fillStyle = '#4b5170'; c.font = '400 22px Barlow, sans-serif';
+  c.fillText(mapping ? `Mapping · ${Math.round(walkedM)} m walked` : `${Math.round(walkedM)} m walked`, 22, 420);
+  c.fillStyle = '#f3f5f7'; c.fillRect(22, 450, Wd - 44, 120);
+  c.fillStyle = '#7d8399'; c.font = '400 20px Barlow, sans-serif';
+  c.fillText(['Excellent', 'Good'].includes(b.name) ? 'Good place for calls and video.' : b.name === 'Fair' ? 'Usable, may slow down.' : 'Weak here: calls may drop.', 34, 520);
+  phoneTex.needsUpdate = true;
 }
 
 // ---- moving about: highest floor under you that you can step onto; walls block ----
@@ -193,21 +309,24 @@ function setView(first) {
   fp = first;
   $('vOver').setAttribute('aria-pressed', String(!fp)); $('vFp').setAttribute('aria-pressed', String(fp));
   document.body.classList.toggle('fp', fp);
-  orbit.enabled = !fp; walker.visible = !fp;
+  orbit.enabled = !fp; walker.visible = !fp; rig.visible = fp;
   if (!fp) { camera.position.set(W / 2 - 8, 26, D + 20); orbit.target.set(W / 2, 1.5, D / 2); }
   camera.fov = fp ? 72 : 45; camera.updateProjectionMatrix();
   $('floorsSeg').style.visibility = fp ? 'hidden' : '';
-  if (fp) { setFloors(true); player.pitch = 0; player.yaw = Math.atan2(-(ROUTE[leg][0] - player.x), -(ROUTE[leg][1] - player.z)); }
+  if (fp) { setFloors(true); player.pitch = -0.3;   // look a little down, at the floor being mapped
+    player.yaw = Math.atan2(-(ROUTE[leg][0] - player.x), -(ROUTE[leg][1] - player.z)); }
   $('help').innerHTML = fp ? 'Drag to look around · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk · the stairs climb on their own'
-    : 'Drag to turn the house · scroll to zoom · press <kbd>Walk the route</kbd> to follow the walk';
+    : 'Press <kbd>Walk the route</kbd>: the house is mapped as you walk · drag to turn · scroll to zoom';
 }
+let floorsBoth = true;
+function updateFloors() { floors[1].visible = floorsBoth && (!mapping || upperSeen); }
 function setFloors(both) {
-  floors[1].visible = both;
+  floorsBoth = both; updateFloors();
   $('fBoth').setAttribute('aria-pressed', String(both)); $('fGround').setAttribute('aria-pressed', String(!both));
 }
 function setWalking(on) {
   walking = on;
-  if (on && leg >= ROUTE.length) { Object.assign(player, { x: ROUTE[0][0], z: ROUTE[0][1], y: 0 }); leg = 1; }
+  if (on && leg >= ROUTE.length) { Object.assign(player, { x: ROUTE[0][0], z: ROUTE[0][1], y: 0 }); leg = 1; resetMap(); }
   $('walk').textContent = on ? 'Pause' : leg >= ROUTE.length ? 'Walk it again' : 'Walk the route';
 }
 $('vOver').onclick = () => setView(false);
@@ -216,6 +335,14 @@ $('fBoth').onclick = () => setFloors(true);
 $('fGround').onclick = () => setFloors(false);
 $('walk').onclick = () => setWalking(!walking);
 $('target').onchange = e => { kind = e.target.value; paint(); };
+function setMapping(on) {
+  mapping = on;
+  $('mReveal').setAttribute('aria-pressed', String(on)); $('mWhole').setAttribute('aria-pressed', String(!on));
+  if (on) { Object.assign(player, { x: ROUTE[0][0], z: ROUTE[0][1], y: 0 }); leg = 1; setWalking(false); }
+  resetMap(); updateFloors();
+}
+$('mReveal').onclick = () => setMapping(true);
+$('mWhole').onclick = () => setMapping(false);
 addEventListener('keydown', e => {
   if (!fp || e.target.tagName === 'SELECT') return;
   const k = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' }[e.code];
@@ -257,20 +384,27 @@ renderer.setAnimationLoop(now => {
   player.y += (g - player.y) * Math.min(1, dt * 14);
   walker.position.set(player.x, player.y, player.z); walker.rotation.y = player.yaw;
 
+  const stepPhase = (walkedM + Math.hypot(player.x - (trail.at(-1)?.[0] ?? player.x), player.z - (trail.at(-1)?.[1] ?? player.z))) * 5.5;
   if (fp) {
-    camera.position.set(player.x, player.y + EYE, player.z);
+    camera.position.set(player.x, player.y + EYE + Math.sin(stepPhase) * 0.012, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    rig.position.set(0.15 + Math.sin(stepPhase / 2) * 0.006, -0.16 + Math.abs(Math.sin(stepPhase / 2)) * 0.006, -0.38);
   } else orbit.update();
 
   if (!profile) return renderer.render(scene, camera);
   const level = player.y > FH / 2 + 0.2 ? 1 : 0, v = Math.round(signal(kind, player.x, player.z, level)), b = bandOf(v);
-  $('where').textContent = inStair(player.x, player.z) ? 'Stairs' : `${level ? 'Upper floor' : 'Ground floor'} · ${roomAt(player.x, player.z, level) || 'Hall'}`;
+  mapTick(dt, level);
+  const where = inStair(player.x, player.z) ? 'Stairs' : `${level ? 'Upper floor' : 'Ground floor'} · ${roomAt(player.x, player.z, level) || 'Hall'}`;
+  if (fp) drawPhone(v, b, where);
+  $('where').textContent = where;
   $('val').innerHTML = `${v}<small>dBm</small>`;
   $('band').innerHTML = `<i style="background:${b.color}"></i>${b.name}`;
   renderer.render(scene, camera);
 });
 
 profile = await (await fetch('../contracts/profiles_v1.json')).json();
+await document.fonts.load('700 40px Barlow');
 paint();
+resetMap();
 size();
 setView(false);
