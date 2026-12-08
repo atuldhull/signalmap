@@ -17,18 +17,13 @@ from role_c import checkpoint
 FIXTURES = ROOT / "contracts/fixtures"
 
 
-def sample_session():
-    return read_json(FIXTURES / "session_demo.json")
-
-
-def synthetic_airtel(jio):
-    data = copy.deepcopy(jio)
-    data["session"]["session_id"] = "synthetic-airtel"
-    data["session"]["targets"] = [{"kind": "cell", "operator": "Airtel", "sub_id": 2}]
-    for row in data["cell"]:
-        row.update(operator="Airtel", sub_id=2, rat="LTE", mode="NR_NSA", band="B3",
-                   rsrp=row["ss_rsrp"], rsrq=-10, sinr=1, ss_rsrp=None, ss_rsrq=None, ss_sinr=None,
-                   nr_reported=False)
+def sample_session(operator=None):
+    data = read_json(FIXTURES / "session_demo.json")
+    if operator is not None:
+        data["cell"] = [row for row in data["cell"] if row["operator"] == operator]
+        data["session"]["targets"] = [
+            target for target in data["session"]["targets"] if target.get("operator") == operator
+        ]
     return data
 
 
@@ -49,11 +44,11 @@ def serialize(row):
 
 class EvidenceTests(unittest.TestCase):
     def test_role_c_fixture(self):
-        report = audit(sample_session(), expected_operators=["Jio"])
+        report = audit(sample_session(), expected_sims=2, expected_operators=["Jio", "Airtel"])
         for name in ("sample_format", "rsrp_variation", "sim_streams", "operator_labels", "band_channel_pci"):
             self.assertEqual(report["checks"][name]["status"], "pass", name)
         self.assertEqual(report["checks"]["service_recovery"]["status"], "pending")
-        self.assertEqual(audit(sample_session(), expected_sims=2)["checks"]["sim_streams"]["status"], "pending")
+        self.assertEqual(audit(sample_session("Jio"), expected_sims=2)["checks"]["sim_streams"]["status"], "pending")
 
     def test_logcat_allowlist_and_crlf(self):
         row = sample_session()["cell"][0]
@@ -77,22 +72,26 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(any("nr_reported=false" in msg for msg in result["detail"]))
 
     def test_dual_sim_nsa_and_service_recovery(self):
-        left = sample_session()
-        right = synthetic_airtel(left)
-        data = {"cell": left["cell"] + right["cell"], "service": [
-            {"t_ms": t, "sub_id": i, "state": s}
-            for i in (1, 2) for t, s in ((25000, "POWER_OFF"), (35000, "IN_SERVICE"))
-        ]}
+        data = sample_session()
+        sub_ids = sorted({row["sub_id"] for row in data["cell"]})
+        self.assertEqual(len(sub_ids), 2)
+        data["service"] = [
+            {"t_ms": t, "sub_id": sub_id, "state": state}
+            for sub_id in sub_ids
+            for t, state in ((25000, "POWER_OFF"), (35000, "IN_SERVICE"))
+        ]
         result = audit(data, 2, ("Jio", "Airtel"))
         for name in ("sample_format", "sim_streams", "nsa_missing_nr", "service_recovery"):
             self.assertEqual(result["checks"][name]["status"], "pass", name)
 
     def test_dashboard_position_matching(self):
-        result, = dashboard(FIXTURES)
-        self.assertEqual(result["target"], "cell:Jio")
-        self.assertGreater(result["joinable_points"], 0)
-        self.assertEqual(result["session_ids"], ["fixture-0001"])
-        self.assertTrue(result["floor_image"] and result["grid"])
+        results = dashboard(FIXTURES)
+        self.assertCountEqual([result["target"] for result in results], ["cell:Jio", "cell:Airtel"])
+        for result in results:
+            with self.subTest(target=result["target"]):
+                self.assertGreater(result["joinable_points"], 0)
+                self.assertEqual(result["session_ids"], ["fixture-0001"])
+                self.assertTrue(result["floor_image"] and result["grid"])
 
     def test_dashboard_rejects_files_outside_input_directory(self):
         with TemporaryDirectory() as folder:
@@ -102,8 +101,9 @@ class EvidenceTests(unittest.TestCase):
                 dashboard(path)
 
     def test_compare_routes_times_and_marked_demo(self):
-        jio = sample_session()
-        airtel = synthetic_airtel(jio)
+        jio = sample_session("Jio")
+        airtel = sample_session("Airtel")
+        airtel["session"]["session_id"] = "synthetic-airtel"
         result = compare_walks(jio, airtel, 3)
         self.assertTrue(all(check["status"] == "pass" for check in result["checks"].values()))
         with TemporaryDirectory() as folder:
@@ -150,7 +150,7 @@ class EvidenceTests(unittest.TestCase):
                               encoding="utf-8")
             matched, unmatched = compare_reference(sample_session(), source, 2000)
         self.assertEqual(unmatched, 1)
-        self.assertEqual(matched[0]["signalmap_minus_reference_db"], 4)
+        self.assertEqual(matched[0]["signalmap_minus_reference_db"], 6)
 
     def test_package_hashes_and_original_names(self):
         with TemporaryDirectory() as folder:
