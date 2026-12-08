@@ -71,3 +71,6 @@ private fun solve3(m: Array<DoubleArray>, v: DoubleArray): DoubleArray {
     require(Math.abs(d) > 1e-12 * scale * Math.sqrt(scale)) { "points are (nearly) in a line" }
     return DoubleArray(3) { k -> det(Array(3) { i -> DoubleArray(3) { j -> if (j == k) v[i] else m[i][j] } }) / d }
 }
+
+/** A typed decimal ("2,5" or "2.5"); null unless it is a finite number (rejects "NaN", "Infinity"). */
+fun parseDecimal(s: String): Double? = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }

@@ -45,3 +45,9 @@ object AppGraph {
         walks.add(0, WalkInfo(startedAt, System.currentTimeMillis() - startedAt, FloorState.taps.toList(), FloorState.image))
     }
 }
+
+/** "host:port" of the laptop, e.g. 192.168.43.10:8000, trimmed; null if malformed or the port is out of range. */
+fun parseLaptopAddr(s: String): String? {
+    val m = Regex("""([A-Za-z0-9.-]{1,253}):(\d{1,5})""").matchEntire(s.trim()) ?: return null
+    return s.trim().takeIf { m.groupValues[2].toInt() in 1..65535 }
+}

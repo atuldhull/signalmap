@@ -28,3 +28,14 @@ class LiveTest {
         assertEquals("not connected", wifiChip(null, profile).detail)
     }
 }
+
+class LaptopAddrTest {
+    @Test fun acceptsHostAndPort() {
+        assertEquals("192.168.43.10:8000", parseLaptopAddr(" 192.168.43.10:8000 "))
+        assertEquals("laptop.local:80", parseLaptopAddr("laptop.local:80"))
+    }
+
+    @Test fun rejectsMalformed() {
+        listOf("", "192.168.1.5", "http://1.2.3.4:80", "1.2.3.4:0", "1.2.3.4:70000", "a b:80").forEach { assertEquals(null, parseLaptopAddr(it)) }
+    }
+}

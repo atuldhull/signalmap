@@ -56,7 +56,7 @@ object FloorState {
         val t = affine ?: return null
         fun m(p: Pt) = t.apply(p).let { listOf(it.x, it.y) }
         return Floor(
-            floorId, imageUri!!, img.width, img.height, calibPoints.toList(), t.toList(), rmseM,
+            floorId, imageUri ?: return null, img.width, img.height, calibPoints.toList(), t.toList(), rmseM,
             area.map(::m), walls.map { (a, b) -> listOf(m(a), m(b)) },
             rooms.mapIndexed { i, r -> Room("R${i + 1}", r.map(::m)) },
         )

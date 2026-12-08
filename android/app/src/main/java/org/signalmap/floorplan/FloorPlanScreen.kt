@@ -371,7 +371,7 @@ private fun EmptyPlan(onLoad: () -> Unit) {
 @Composable
 private fun NumberDialog(title: String, labels: List<String>, onDone: (List<Double>?) -> Unit) {
     val texts = remember { mutableStateListOf(*Array(labels.size) { "" }) }
-    val vals = texts.map { it.replace(',', '.').toDoubleOrNull() }
+    val vals = texts.map(::parseDecimal)
     val ok = vals.all { it != null } && (labels.size > 1 || (vals[0] ?: 0.0) > 0)
     AlertDialog(
         onDismissRequest = { onDone(null) },
@@ -384,7 +384,7 @@ private fun NumberDialog(title: String, labels: List<String>, onDone: (List<Doub
                 }
             }
         },
-        confirmButton = { TextButton(enabled = ok, onClick = { onDone(vals.map { it!! }) }) { Text("OK") } },
+        confirmButton = { TextButton(enabled = ok, onClick = { onDone(vals.filterNotNull()) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )
 }

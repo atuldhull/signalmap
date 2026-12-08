@@ -43,8 +43,11 @@
         </div>
       </div>
       <div class="ribbon" aria-label="Signal scale">
-        <div class="ribbon-head"><span id="scaleTitle"></span><span id="scaleSource"></span></div>
+        <div class="ribbon-head"><span id="scaleTitle"></span>
+          <span class="cutctl"><span id="cutHint">Drag along the scale to set a cut-off</span><button id="cutClear" hidden>Clear cut-off</button></span>
+          <span id="scaleSource"></span></div>
         <div class="track" id="track">
+          <div class="cut" id="cut" hidden role="slider" tabindex="0" aria-label="Signal cut-off, in dBm"><span></span></div>
           <div class="needle" id="needle" hidden><span></span></div>
           <div class="needle two" id="needle2" hidden><span></span></div>
         </div>

@@ -62,3 +62,14 @@ class AffineFitTest {
         fitAffine(listOf(cp(0.0, 0.0), cp(100.0, 100.0), cp(200.0, 200.0)))
     }
 }
+
+class ParseDecimalTest {
+    @Test fun acceptsCommaOrDot() {
+        assertEquals(2.5, parseDecimal("2,5")!!, 0.0)
+        assertEquals(12.0, parseDecimal(" 12 ")!!, 0.0)
+    }
+
+    @Test fun rejectsNonFinite() {
+        listOf("", "abc", "NaN", "Infinity", "-Infinity").forEach { assertEquals(null, parseDecimal(it)) }
+    }
+}

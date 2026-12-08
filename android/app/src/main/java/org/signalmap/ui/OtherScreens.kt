@@ -70,10 +70,12 @@ fun SettingsScreen() {
             Text("Laptop connection", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Walks are sent to the analysis laptop on the same Wi-Fi or hotspot.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val valid = addr.isEmpty() || parseLaptopAddr(addr) != null
             OutlinedTextField(addr, { addr = it.trim(); saved = false }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Laptop address") }, placeholder = { Text("192.168.43.10:8000") })
+                label = { Text("Laptop address") }, placeholder = { Text("192.168.43.10:8000") }, isError = !valid,
+                supportingText = if (valid) null else ({ Text("Use the form address:port, for example 192.168.43.10:8000") }))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { prefs.edit { putString(KEY_LAPTOP, addr) }; saved = true }) { Text("Save") }
+                Button(enabled = valid, onClick = { prefs.edit { putString(KEY_LAPTOP, addr) }; saved = true }) { Text("Save") }
                 if (saved) {
                     Spacer(Modifier.width(12.dp))
                     Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
