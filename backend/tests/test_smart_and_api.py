@@ -102,6 +102,9 @@ def test_walk_api_for_the_dashboard():
     got = {c.get(f"/walks/{wid}/{n}").json()["target"]: c.get(f"/walks/{wid}/{n}").json() for n in names}
     assert set(got) == {"wifi:Hostel-Net", "cell:Jio", "cell:Airtel"}
     assert all(res["cells"] for res in got.values())
+    # Reasons are phrases: the dashboard appends its own full stop (no "..").
+    assert not [t for res in got.values() for t in [c["reason"] for c in res["cells"]] + [z["reason"] for z in res["zones"]]
+                if t.rstrip().endswith(".")]
     w = c.get("/walks").json()[0]
     assert set(w["targets"]) == set(got) and w["floor_id"] and w["started_ms"] > 0 and w["duration_s"] > 0
 

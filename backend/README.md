@@ -21,6 +21,9 @@ Interactive API docs: `http://<laptop>:8000/docs`.
 4. **Each walk:** Finish on the phone saves the walk to Downloads/SignalMap, uploads it with the plan picture and asks
    for the analysis. The banner says whether the upload worked. If it failed, use the dashboard's
    **Open walk › Upload a walk** with the saved JSON and the plan.
+   Then check it: `.venv/Scripts/python -m tools.walkcheck <walk id>`. One line per part of the phone pipeline
+   (Wi-Fi rows reach the positions, scan throttling, speed probe at each stop, stops of 30 s+ for outage evidence,
+   each SIM's stream and NR reporting, quality gate), each OK / CHECK / INFO with the numbers behind it.
 5. **Fallback bundle:** after the final walks, build it with the `tools.bundle --walks` command above and open it once
    with the server stopped (**Open walk › Choose files**, every file in the folder). Its `validation_table.md` holds
    the validation tables for the results slides (`slides/b-opening-and-results.md`); each `report_*.pdf` is the PDF

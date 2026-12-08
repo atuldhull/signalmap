@@ -164,7 +164,8 @@ def run_analysis(sessions: list[dict], target: str, metric: str, algorithm: str 
         if smart:
             cell["p_weak"] = p_weak
         cell.update({"n_spots": c["n_spots"], "n_sessions": c["n_sessions"], "class": c["class"],
-                     "severity": c["severity"], "confidence": c["confidence"], "reason": reason})
+                     "severity": c["severity"], "confidence": c["confidence"],
+                     "reason": reason.strip().rstrip(".")})   # a phrase: the dashboard adds its own full stop
         cells.append(cell)
         zone_input.append({**cell, "i": int(ij[k, 0]), "j": int(ij[k, 1]), "spots": ev})
         vals = [s.median for s in ev if s.values]

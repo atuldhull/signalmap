@@ -47,7 +47,8 @@ def build_zones(cells: list[dict], cell_m: float, metric: str, profile: dict, ct
             "class": c0["class"], "polygon": polygon, "n_spots": z["n_spots"], "n_samples": z["n_samples"],
             "n_sessions": z["n_sessions"],
             "period": [_iso(min(s.utc0 for s in spots)), _iso(max(s.utc1 for s in spots))],
-            "severity": z["severity"], "confidence": z["confidence"], "reason": z["reason"], "_cells": len(comp)})
+            "severity": z["severity"], "confidence": z["confidence"],
+            "reason": z["reason"].strip().rstrip("."), "_cells": len(comp)})   # a phrase, like cell reasons
 
     order = {"OUTAGE": 0, "WEAK": 1, "POOR_QUALITY": 2, "PERF_SUSPECT": 3}
     zones.sort(key=lambda z: (order[z["class"]], -SEV_RANK[z["severity"]], -z["_cells"]))
