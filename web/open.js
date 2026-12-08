@@ -108,7 +108,7 @@ async function upload(list) {
     try {
       await call('/analysis/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ walk_id: id }) });
       msg(`Uploaded and analysed as ${id}.`);
-    } catch (e) { msg(`Uploaded as ${id}, but the analysis did not run: ${e.message}.`); }
+    } catch (e) { msg(`Uploaded as ${id}. The server did not analyse it (${e.message}), so it opens with quick maps from this walk.`); }
     await listWalks();
   } catch (e) { msg(`Upload failed: ${e.message}.`); }
 }

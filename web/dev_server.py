@@ -1,7 +1,8 @@
 """Stand-in for the laptop server, for building and testing the dashboard only (API: web/SERVER_API.md).
 
 It stores uploaded walks and live readings but does NOT analyse anything: /analysis/run answers 501,
-because analysis belongs to the real backend. The fixtures are served as the walk "demo".
+because analysis belongs to the real backend. The dashboard then draws quick stand-in maps (web/quick.js).
+The fixtures are served as the walk "demo".
 
 Run from the repo root:  py web/dev_server.py   then open http://127.0.0.1:8000/web/
 """

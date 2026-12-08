@@ -43,10 +43,12 @@ async function loadFrom(src) {
     const ss = (got.sessions || []).filter(x => x && typeof x === 'object');
     if (!ss.length) throw new Error('no walk found in it');
     const floorId = ss[0].floor?.floor_id;
-    const rs = (got.results || []).filter(r => r && typeof r.target === 'string' && Array.isArray(r.cells) && Array.isArray(r.zones) && r.cell_m > 0
-      && (!r.floor_id || !floorId || r.floor_id === floorId));   // never draw another floor's map on this plan
-    if (!rs.length) throw new Error('this walk has no maps for its floor yet: run an analysis first');
     ss.forEach(x => ['positions', 'wifi', 'cell'].forEach(k => { if (!Array.isArray(x[k])) x[k] = []; }));
+    let rs = (got.results || []).filter(r => r && typeof r.target === 'string' && Array.isArray(r.cells) && Array.isArray(r.zones) && r.cell_m > 0
+      && (!r.floor_id || !floorId || r.floor_id === floorId));   // never draw another floor's map on this plan
+    const quick = !rs.length;   // not analysed yet: draw quick stand-in maps (quick.js) instead of refusing
+    if (quick) rs = quickResults(ss.filter(x => !floorId || x.floor?.floor_id === floorId), profile);
+    if (!rs.length) throw new Error('this walk has no Wi-Fi or mobile readings with a position');
     setFloor(ss[0]);   // throws on a bad calibration, before anything is replaced
     play(false);
     if (source && source !== src) source.dispose?.();
@@ -56,7 +58,7 @@ async function loadFrom(src) {
       return g.length ? `<optgroup label="${label}">${g.map(r => `<option value="${esc(r.target)}">${esc(nameOf(r.target))}</option>`).join('')}</optgroup>` : ''; };
     views[0].select.innerHTML = group('wifi', 'Wi-Fi networks') + group('cell', 'Mobile operators');
     views.forEach(v => drawFloor(v, sessions[0]));
-    $('status').textContent = `${src.label}: ${sessions.length} walk${sessions.length > 1 ? 's' : ''}, ${results.length} map${results.length > 1 ? 's' : ''}`;
+    $('status').textContent = `${src.label}: ${sessions.length} walk${sessions.length > 1 ? 's' : ''}, ${results.length} map${results.length > 1 ? 's' : ''}${quick ? ' (quick maps from this walk only, not the final analysis)' : ''}`;
     render();
     return true;
   } catch (e) {
