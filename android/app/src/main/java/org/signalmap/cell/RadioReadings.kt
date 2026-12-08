@@ -31,6 +31,7 @@ internal data class RadioReading(
     val plmn: String?,
     val pci: Int?,
     val arfcn: Int?,
+    val reportedBands: List<Int> = emptyList(),
     val lte: SignalMetrics? = null,
     val nr: SignalMetrics? = null,
     val secondary: Boolean = false,
@@ -61,7 +62,7 @@ internal fun cellReading(cell: CellInfo): RadioReading? = when (cell) {
     is CellInfoLte -> cell.cellIdentity.let { id ->
         RadioReading(
             "LTE", cell.isRegistered, networkCode(id.mccString, id.mncString),
-            radioChannel(id.pci), radioChannel(id.earfcn),
+            radioChannel(id.pci), radioChannel(id.earfcn), id.bands.toList(),
             lte = lteMetrics(cell.cellSignalStrength),
         )
     }
@@ -69,7 +70,7 @@ internal fun cellReading(cell: CellInfo): RadioReading? = when (cell) {
         val secondary = cell.cellConnectionStatus == CellInfo.CONNECTION_SECONDARY_SERVING
         RadioReading(
             "NR", cell.isRegistered || secondary, networkCode(id.mccString, id.mncString),
-            radioChannel(id.pci), radioChannel(id.nrarfcn),
+            radioChannel(id.pci), radioChannel(id.nrarfcn), id.bands.toList(),
             nr = nrMetrics(cell.cellSignalStrength as CellSignalStrengthNr),
             secondary = secondary,
         )

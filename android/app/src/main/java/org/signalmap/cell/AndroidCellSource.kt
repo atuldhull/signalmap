@@ -3,6 +3,7 @@ package org.signalmap.cell
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.SensorManager
 import android.location.LocationManager
 import android.os.SystemClock
 import android.telephony.CellInfo
@@ -113,6 +114,7 @@ class AndroidCellSource(
             }
         }
         private val radios = mutableMapOf<Int, Radio>()
+        private val motion = CellMotion(app.getSystemService(SensorManager::class.java))
         private var tick: java.util.concurrent.ScheduledFuture<*>? = null
         @Volatile var statuses = emptyMap<Int, CellularStatus>()
             private set
@@ -120,10 +122,12 @@ class AndroidCellSource(
             private set
 
         fun start() {
+            motion.start()
             tick = worker.scheduleWithFixedDelay(::poll, 0, POLL_MS, TimeUnit.MILLISECONDS)
         }
 
         fun stop() {
+            motion.stop()
             tick?.cancel(false)
             worker.execute {
                 radios.values.forEach(Radio::close)
@@ -177,6 +181,7 @@ class AndroidCellSource(
             private var lastSignalFallback = -1L
             private val seen = mutableMapOf<CellKey, Long>()
             private val servingMetricTimes = mutableMapOf<String, Long>()
+            private val quirks = SignalQuirks()
             private var nrMeasuredAt: Long? = null
             private var latestNrCell: Pair<Long, SignalMetrics>? = null
             private var secondaryNrAt: Long? = null
@@ -326,6 +331,7 @@ class AndroidCellSource(
                     secondaryNrAt = null
                     registeredRat = null
                     servingMetricTimes.clear()
+                    quirks.reset()
                 }
                 lastService = label
                 emit(ServiceSample(now - origin, sim.id, label))
@@ -375,9 +381,9 @@ class AndroidCellSource(
                     rat = reading.rat, mode = mode, serving = reading.registered,
                     rsrp = lte?.power, rsrq = lte?.quality, sinr = lte?.ratio,
                     ssRsrp = nr?.power, ssRsrq = nr?.quality, ssSinr = nr?.ratio,
-                    pci = reading.pci, arfcn = reading.arfcn, band = null,
+                    pci = reading.pci, arfcn = reading.arfcn, band = bandLabel(reading),
                     nrReported = nr?.available == true || reading.registered && reportedNr(mode, nrMeasuredAt, now),
-                    flags = emptyList(),
+                    flags = quirks.flags(reading.copy(nr = nr), at - origin, reading.registered && motion.isMovingAt(at)),
                 ))
                 if (reading.registered && Log.isLoggable(TAG, Log.DEBUG)) {
                     Log.d(TAG, "SIM ${sim.slot + 1} $mode ${reading.rat} RSRP=${lte?.power} SS-RSRP=${nr?.power}")
