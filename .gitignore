@@ -1,0 +1,12 @@
+# build + IDE
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+.kotlin/
+# tools
+.playwright-cli/
+__pycache__/
+*.pyc
+.env

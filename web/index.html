@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SignalMap dashboard</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>SignalMap</h1>
+    <label>Target <select id="target"></select></label>
+    <label><input type="checkbox" id="showGrid" checked> Heatmap</label>
+    <label><input type="checkbox" id="showClasses" checked> Problem areas</label>
+    <label><input type="checkbox" id="showPoints" checked> Points</label>
+    <span id="status"></span>
+  </header>
+  <main>
+    <div id="map"></div>
+    <aside>
+      <h2 id="legendTitle">Legend</h2>
+      <ul id="legend"></ul>
+      <p class="note">Wi-Fi and cellular use separate scales; never compare their numbers.</p>
+      <p class="note"><b>Dashed outline</b> = problem area (Outage, Weak signal, Poor quality or Slow). Details under Zones.</p>
+      <h2>Zones</h2>
+      <ul id="zones"></ul>
+    </aside>
+  </main>
+  <svg width="0" height="0" style="position:absolute">
+    <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#e3e6ea"/><line x1="0" y1="0" x2="0" y2="8" stroke="#8894a3" stroke-width="3"/>
+    </pattern></defs>
+  </svg>
+  <script src="vendor/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+package org.signalmap.floorplan
+
+import android.content.Context
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+
+/** Floor in the session-JSON shape (docs/08 §8.2). All geometry in floor metres. B's exporter reads this. */
+data class Floor(
+    val floorId: String, val imageUri: Uri, val wPx: Int, val hPx: Int,
+    val calibPoints: List<CalibPoint>, val affine: List<Double>, val rmseM: Double?,
+    val accessibleArea: List<List<Double>>, val walls: List<List<List<Double>>>, val rooms: List<Room>,
+)
+data class Room(val id: String, val poly: List<List<Double>>)
+
+/** The current floor, kept in image pixels while editing (v2: in memory; one floor at a time). */
+object FloorState {
+    private const val MAX_SIDE_PX = 4096
+
+    var image by mutableStateOf<ImageBitmap?>(null); private set
+    var imageUri by mutableStateOf<Uri?>(null); private set
+    var affine by mutableStateOf<Affine?>(null)
+    var rmseM by mutableStateOf<Double?>(null)          // null for a 2-point scale (no redundancy)
+    val calibPoints = mutableStateListOf<CalibPoint>()
+    val area = mutableStateListOf<Pt>()                 // walkable-area polygon
+    val walls = mutableStateListOf<Pair<Pt, Pt>>()
+    val rooms = mutableStateListOf<List<Pt>>()
+    val taps = mutableStateListOf<Pt>()                 // this walk's taps
+
+    fun load(ctx: Context, uri: Uri) {
+        val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val side = maxOf(info.size.width, info.size.height)
+            if (side > MAX_SIDE_PX) {
+                val k = MAX_SIDE_PX.toDouble() / side
+                d.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
+            }
+        }
+        image = bmp.asImageBitmap(); imageUri = uri
+        affine = null; rmseM = null
+        listOf(calibPoints, area, walls, rooms, taps).forEach { it.clear() }
+    }
+
+    fun toMetres(p: Pt): Pt? = affine?.apply(p)
+
+    /** Null until a plan is loaded and calibrated. */
+    fun floor(floorId: String): Floor? {
+        val img = image ?: return null
+        val t = affine ?: return null
+        fun m(p: Pt) = t.apply(p).let { listOf(it.x, it.y) }
+        return Floor(
+            floorId, imageUri!!, img.width, img.height, calibPoints.toList(), t.toList(), rmseM,
+            area.map(::m), walls.map { (a, b) -> listOf(m(a), m(b)) },
+            rooms.mapIndexed { i, r -> Room("R${i + 1}", r.map(::m)) },
+        )
+    }
+}

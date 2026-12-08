@@ -1,0 +1,1311 @@
+{
+ "schema_version": "1.0",
+ "session": {
+  "session_id": "fixture-0001",
+  "app_version": "0.1.0",
+  "device": {
+   "anon_id": "fixture-device",
+   "manufacturer": "Google",
+   "model": "Pixel 8",
+   "android": "16"
+  },
+  "started_utc": "2026-12-09T01:00:00Z",
+  "mode": "indoor",
+  "protocol": "S2",
+  "floor_id": "demo-f1",
+  "scan_throttle_disabled": true,
+  "targets": [
+   {
+    "kind": "wifi",
+    "ssid": "Hostel-Net"
+   },
+   {
+    "kind": "cell",
+    "sub_id": 1,
+    "operator": "Jio"
+   }
+  ]
+ },
+ "floor": {
+  "floor_id": "demo-f1",
+  "image": "floor_demo.png",
+  "w_px": 2400,
+  "h_px": 1500,
+  "calibration": {
+   "points": [],
+   "affine": [
+    0.02,
+    0,
+    0,
+    0,
+    0.02,
+    0
+   ],
+   "rmse_m": null
+  },
+  "accessible_area": [
+   [
+    0,
+    0
+   ],
+   [
+    48,
+    0
+   ],
+   [
+    48,
+    30
+   ],
+   [
+    0,
+    30
+   ]
+  ],
+  "walls": [
+   [
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     13
+    ]
+   ],
+   [
+    [
+     20,
+     0
+    ],
+    [
+     20,
+     13
+    ]
+   ],
+   [
+    [
+     30,
+     0
+    ],
+    [
+     30,
+     13
+    ]
+   ],
+   [
+    [
+     40,
+     0
+    ],
+    [
+     40,
+     13
+    ]
+   ],
+   [
+    [
+     10,
+     17
+    ],
+    [
+     10,
+     30
+    ]
+   ],
+   [
+    [
+     20,
+     17
+    ],
+    [
+     20,
+     30
+    ]
+   ],
+   [
+    [
+     30,
+     17
+    ],
+    [
+     30,
+     30
+    ]
+   ],
+   [
+    [
+     40,
+     17
+    ],
+    [
+     40,
+     30
+    ]
+   ],
+   [
+    [
+     0,
+     13
+    ],
+    [
+     3,
+     13
+    ]
+   ],
+   [
+    [
+     5,
+     13
+    ],
+    [
+     23,
+     13
+    ]
+   ],
+   [
+    [
+     25,
+     13
+    ],
+    [
+     48,
+     13
+    ]
+   ],
+   [
+    [
+     0,
+     17
+    ],
+    [
+     48,
+     17
+    ]
+   ]
+  ],
+  "rooms": []
+ },
+ "anchors": [
+  {
+   "t_ms": 0,
+   "x_m": 2,
+   "y_m": 15,
+   "kind": "tap"
+  },
+  {
+   "t_ms": 10000,
+   "x_m": 12,
+   "y_m": 15,
+   "kind": "tap"
+  },
+  {
+   "t_ms": 22000,
+   "x_m": 24,
+   "y_m": 15,
+   "kind": "tap"
+  },
+  {
+   "t_ms": 34000,
+   "x_m": 36,
+   "y_m": 15,
+   "kind": "tap"
+  },
+  {
+   "t_ms": 44000,
+   "x_m": 46,
+   "y_m": 15,
+   "kind": "tap"
+  }
+ ],
+ "positions": [
+  {
+   "t_ms": 0,
+   "src": "tap",
+   "x_m": 2,
+   "y_m": 15,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.0
+  },
+  {
+   "t_ms": 1000,
+   "src": "interp",
+   "x_m": 3.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 2000,
+   "src": "interp",
+   "x_m": 4.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 3000,
+   "src": "interp",
+   "x_m": 5.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 4000,
+   "src": "interp",
+   "x_m": 6.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 5000,
+   "src": "interp",
+   "x_m": 7.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.5
+  },
+  {
+   "t_ms": 6000,
+   "src": "interp",
+   "x_m": 8.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 7000,
+   "src": "interp",
+   "x_m": 9.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 8000,
+   "src": "interp",
+   "x_m": 10.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 9000,
+   "src": "interp",
+   "x_m": 11.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 10000,
+   "src": "tap",
+   "x_m": 12,
+   "y_m": 15,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.0
+  },
+  {
+   "t_ms": 11000,
+   "src": "interp",
+   "x_m": 13.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 12000,
+   "src": "interp",
+   "x_m": 14.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 13000,
+   "src": "interp",
+   "x_m": 15.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 14000,
+   "src": "interp",
+   "x_m": 16.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 15000,
+   "src": "interp",
+   "x_m": 17.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.5
+  },
+  {
+   "t_ms": 16000,
+   "src": "interp",
+   "x_m": 18.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.6
+  },
+  {
+   "t_ms": 17000,
+   "src": "interp",
+   "x_m": 19.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.5
+  },
+  {
+   "t_ms": 18000,
+   "src": "interp",
+   "x_m": 20.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 19000,
+   "src": "interp",
+   "x_m": 21.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 20000,
+   "src": "interp",
+   "x_m": 22.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 21000,
+   "src": "interp",
+   "x_m": 23.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 22000,
+   "src": "tap",
+   "x_m": 24,
+   "y_m": 15,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.0
+  },
+  {
+   "t_ms": 23000,
+   "src": "interp",
+   "x_m": 25.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 24000,
+   "src": "interp",
+   "x_m": 26.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 25000,
+   "src": "interp",
+   "x_m": 27.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 26000,
+   "src": "interp",
+   "x_m": 28.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 27000,
+   "src": "interp",
+   "x_m": 29.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.5
+  },
+  {
+   "t_ms": 28000,
+   "src": "interp",
+   "x_m": 30.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.6
+  },
+  {
+   "t_ms": 29000,
+   "src": "interp",
+   "x_m": 31.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.5
+  },
+  {
+   "t_ms": 30000,
+   "src": "interp",
+   "x_m": 32.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 31000,
+   "src": "interp",
+   "x_m": 33.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 32000,
+   "src": "interp",
+   "x_m": 34.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 33000,
+   "src": "interp",
+   "x_m": 35.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 34000,
+   "src": "tap",
+   "x_m": 36,
+   "y_m": 15,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.0
+  },
+  {
+   "t_ms": 35000,
+   "src": "interp",
+   "x_m": 37.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 36000,
+   "src": "interp",
+   "x_m": 38.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 37000,
+   "src": "interp",
+   "x_m": 39.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 38000,
+   "src": "interp",
+   "x_m": 40.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 39000,
+   "src": "interp",
+   "x_m": 41.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.5
+  },
+  {
+   "t_ms": 40000,
+   "src": "interp",
+   "x_m": 42.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.4
+  },
+  {
+   "t_ms": 41000,
+   "src": "interp",
+   "x_m": 43.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.3
+  },
+  {
+   "t_ms": 42000,
+   "src": "interp",
+   "x_m": 44.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.2
+  },
+  {
+   "t_ms": 43000,
+   "src": "interp",
+   "x_m": 45.0,
+   "y_m": 15.0,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.1
+  },
+  {
+   "t_ms": 44000,
+   "src": "tap",
+   "x_m": 46,
+   "y_m": 15,
+   "lat": null,
+   "lon": null,
+   "acc_m": null,
+   "unc_m": 1.0
+  }
+ ],
+ "wifi": [
+  {
+   "t_ms": 0,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -71
+  },
+  {
+   "t_ms": 3000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -67
+  },
+  {
+   "t_ms": 6000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -68
+  },
+  {
+   "t_ms": 9000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -69
+  },
+  {
+   "t_ms": 12000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -72
+  },
+  {
+   "t_ms": 15000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -73
+  },
+  {
+   "t_ms": 18000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -73
+  },
+  {
+   "t_ms": 21000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -77
+  },
+  {
+   "t_ms": 24000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -78
+  },
+  {
+   "t_ms": 27000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -81
+  },
+  {
+   "t_ms": 30000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -83
+  },
+  {
+   "t_ms": 33000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -85
+  },
+  {
+   "t_ms": 36000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -90
+  },
+  {
+   "t_ms": 39000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -86
+  },
+  {
+   "t_ms": 42000,
+   "src": "connected",
+   "bssid_h": "a1b2c3",
+   "ssid": "Hostel-Net",
+   "freq_mhz": 5180,
+   "tx_mbps": null,
+   "scan_age_ms": null,
+   "rssi": -88
+  }
+ ],
+ "cell": [
+  {
+   "t_ms": 0,
+   "modem_ts_ms": 0,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -90,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 2000,
+   "modem_ts_ms": 2000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -96,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 4000,
+   "modem_ts_ms": 4000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -97,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 6000,
+   "modem_ts_ms": 6000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -96,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 8000,
+   "modem_ts_ms": 8000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -96,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 10000,
+   "modem_ts_ms": 10000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -96,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 12000,
+   "modem_ts_ms": 12000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -98,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 14000,
+   "modem_ts_ms": 14000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -98,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 16000,
+   "modem_ts_ms": 16000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -101,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 18000,
+   "modem_ts_ms": 18000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -100,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 20000,
+   "modem_ts_ms": 20000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -101,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 22000,
+   "modem_ts_ms": 22000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -105,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 24000,
+   "modem_ts_ms": 24000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -101,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 26000,
+   "modem_ts_ms": 26000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -104,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 28000,
+   "modem_ts_ms": 28000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -104,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 30000,
+   "modem_ts_ms": 30000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -109,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 32000,
+   "modem_ts_ms": 32000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -110,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 34000,
+   "modem_ts_ms": 34000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -110,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 36000,
+   "modem_ts_ms": 36000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -111,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 38000,
+   "modem_ts_ms": 38000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -111,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 40000,
+   "modem_ts_ms": 40000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -113,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 42000,
+   "modem_ts_ms": 42000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -115,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  },
+  {
+   "t_ms": 44000,
+   "modem_ts_ms": 44000,
+   "sub_id": 1,
+   "mcc_mnc": "405857",
+   "operator": "Jio",
+   "rat": "NR",
+   "mode": "NR_SA",
+   "serving": true,
+   "rsrp": null,
+   "rsrq": null,
+   "sinr": null,
+   "ss_rsrp": -117,
+   "ss_rsrq": -11,
+   "ss_sinr": 8,
+   "pci": 101,
+   "arfcn": 636666,
+   "band": "n78",
+   "nr_reported": true,
+   "flags": []
+  }
+ ],
+ "service": [],
+ "probes": []
+}

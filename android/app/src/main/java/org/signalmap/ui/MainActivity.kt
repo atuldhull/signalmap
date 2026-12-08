@@ -1,0 +1,93 @@
+package org.signalmap.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.signalmap.floorplan.FloorPlanScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { SignalMapTheme { App() } }
+    }
+}
+
+private val TABS = listOf<Pair<String, ImageVector>>("Survey" to Icons.Filled.Place, "Walks" to Icons.AutoMirrored.Filled.List, "Settings" to Icons.Filled.Settings)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun App() {
+    val ctx = LocalContext.current
+    var granted by remember { mutableStateOf(hasPreciseLocation(ctx)) }
+    var tab by remember { mutableIntStateOf(0) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("SignalMap", fontWeight = FontWeight.Bold) },
+                actions = { if (AppGraph.surveying) RecordingPill(AppGraph.startedAt) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        bottomBar = {
+            if (granted) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                TABS.forEachIndexed { i, (t, icon) ->
+                    NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(icon, null) }, label = { Text(t) })
+                }
+            }
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad)) {
+            when {
+                !granted -> PermissionScreen { granted = true }
+                tab == 0 -> Column {
+                    LiveStrip()
+                    FloorPlanScreen(
+                        surveying = AppGraph.surveying,
+                        onToggleSurvey = { if (AppGraph.surveying) AppGraph.stopSurvey() else AppGraph.startSurvey() },
+                        onTap = AppGraph.position::tap,
+                        onDwellStart = AppGraph.position::dwellStart,
+                        onDwellEnd = { AppGraph.position.dwellEnd() },
+                    )
+                }
+                tab == 1 -> WalksScreen()
+                else -> SettingsScreen()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordingPill(startedAt: Long) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAt) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    val s = ((now - startedAt) / 1000).coerceAtLeast(0)
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.padding(end = 12.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(RecordRed, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text("REC %d:%02d".format(s / 60, s % 60), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+

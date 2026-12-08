@@ -1,0 +1,365 @@
+package org.signalmap.floorplan
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+private val TAP_COLOR = Color(0xFF0F766E)
+private val PENDING_COLOR = Color(0xFFD7191C)
+private val AREA_COLOR = Color(0xFF2C7BB6)
+private val WALL_COLOR = Color(0xFFE66100)
+private val ROOM_COLOR = Color(0xFF5D3A9B)
+const val DWELL_S = 10
+private const val RMSE_WARN_M = 1.0
+
+private enum class Tool(val hint: String) {
+    NONE(""),
+    SCALE("Tap two points a known distance apart"),
+    REF("Tap a point whose position you know (metres from your origin corner). Add ≥ 4 for an error estimate, then Done"),
+    AREA("Tap the corners of the walkable area, then Done"),
+    WALL("Tap both ends of each wall. Done when finished"),
+    ROOM("Tap the corners of one room, then Done"),
+}
+
+/**
+ * Floor-plan screen: load a plan, pan/zoom, calibrate (2-point scale or ≥ 3-point affine), draw the
+ * walkable area / walls / rooms, and while walking tap where you are (S2) or stop for 10 s (S1).
+ */
+@Composable
+fun FloorPlanScreen(
+    surveying: Boolean,
+    onToggleSurvey: () -> Unit,
+    onTap: (xM: Double, yM: Double) -> Unit,
+    onDwellStart: () -> Boolean,
+    onDwellEnd: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val image = FloorState.image
+    val calibrated = FloorState.affine != null
+    var view by remember { mutableStateOf<PlanView?>(null) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var tool by remember { mutableStateOf(Tool.NONE) }
+    var pending by remember { mutableStateOf(listOf<Pt>()) }
+    var dialog by remember { mutableStateOf<Tool?>(null) }      // SCALE: ask distance, REF: ask x,y
+    var dwellLeft by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf(if (image == null) "Load a floor plan to begin" else "") }
+    val isSurveying by rememberUpdatedState(surveying)
+    val tapTo by rememberUpdatedState(onTap)
+
+    fun startTool(t: Tool) { tool = t; pending = emptyList(); message = t.hint; if (t == Tool.REF) FloorState.calibPoints.clear() }
+    fun finishTool() {
+        when (tool) {
+            Tool.REF -> runCatching { fitAffine(FloorState.calibPoints) }
+                .onSuccess {
+                    FloorState.affine = it.affine
+                    FloorState.rmseM = if (FloorState.calibPoints.size >= 4) it.rmseM else null
+                    message = when {
+                        FloorState.calibPoints.size < 4 -> "Calibrated from 3 points (add a 4th to get an error estimate)"
+                        it.rmseM > RMSE_WARN_M -> "⚠ Calibration error %.2f m > 1 m. Re-check the points before surveying".format(it.rmseM)
+                        else -> "Calibrated. Error %.2f m".format(it.rmseM)
+                    }
+                }
+                .onFailure { message = "Calibration failed: ${it.message}"; return }
+            Tool.AREA, Tool.ROOM -> {
+                if (pending.size < 3) { message = "Need at least 3 corners"; return }
+                if (tool == Tool.AREA) { FloorState.area.clear(); FloorState.area += pending } else FloorState.rooms += pending
+                message = if (tool == Tool.AREA) "Walkable area saved" else "Room R${FloorState.rooms.size} saved"
+            }
+            else -> message = ""
+        }
+        tool = Tool.NONE; pending = emptyList()
+    }
+    fun undo() {
+        when {
+            pending.isNotEmpty() -> pending = pending.dropLast(1)
+            tool == Tool.WALL && FloorState.walls.isNotEmpty() -> FloorState.walls.removeAt(FloorState.walls.lastIndex)
+            tool == Tool.REF && FloorState.calibPoints.isNotEmpty() -> FloorState.calibPoints.removeAt(FloorState.calibPoints.lastIndex)
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) runCatching { FloorState.load(ctx, uri) }
+            .onSuccess { view = null; tool = Tool.NONE; message = "Now calibrate" }
+            .onFailure { message = "Could not open that image: ${it.message}" }
+    }
+
+    fun fitView() {
+        val img = FloorState.image ?: return
+        if (size != IntSize.Zero) view = PlanView.fit(img.width.toDouble(), img.height.toDouble(), size.width.toDouble(), size.height.toDouble())
+    }
+    LaunchedEffect(image, size) { if (view == null) fitView() }
+    LaunchedEffect(dwellLeft) {
+        if (dwellLeft > 0) {
+            delay(1000); dwellLeft--
+            if (dwellLeft == 0) { onDwellEnd(); message = "Stop recorded. Walk on and tap at the next turn" }
+        }
+    }
+
+    @Composable fun PlanCanvas() {
+        Canvas(
+            Modifier.fillMaxSize().clipToBounds().padding(8.dp)
+                .onSizeChanged { size = it }
+                .pointerInput(Unit) {
+                    detectTransformGestures { c, pan, zoom, _ ->
+                        view = view?.transformed(c.x.toDouble(), c.y.toDouble(), pan.x.toDouble(), pan.y.toDouble(), zoom.toDouble())
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { o ->
+                        val img = FloorState.image ?: return@detectTapGestures
+                        val v = view ?: return@detectTapGestures
+                        val p = v.toImage(o.x.toDouble(), o.y.toDouble())
+                        if (p.x !in 0.0..img.width.toDouble() || p.y !in 0.0..img.height.toDouble()) {
+                            message = "Tap inside the plan"; return@detectTapGestures
+                        }
+                        when (tool) {
+                            Tool.SCALE -> { pending = pending + p; if (pending.size == 2) dialog = Tool.SCALE else message = "Tap the second point" }
+                            Tool.REF -> { pending = listOf(p); dialog = Tool.REF }
+                            Tool.AREA, Tool.ROOM -> pending = pending + p
+                            Tool.WALL -> {
+                                if (pending.isEmpty()) pending = listOf(p)
+                                else { FloorState.walls += pending[0] to p; pending = emptyList() }
+                            }
+                            Tool.NONE -> {
+                                val m = FloorState.toMetres(p)
+                                when {
+                                    dwellLeft > 0 -> message = "Hold still… finish the stop first"
+                                    isSurveying && m != null -> {
+                                        FloorState.taps += p
+                                        tapTo(m.x, m.y)
+                                        message = "Tap at (%.1f, %.1f) m".format(m.x, m.y)
+                                    }
+                                    m == null -> message = "Calibrate first"
+                                    else -> message = "Press Start walk, then tap where you are"
+                                }
+                            }
+                        }
+                    }
+                },
+        ) {
+            val v = view ?: return@Canvas
+            val img = image ?: return@Canvas
+            withTransform({ translate(v.offX.toFloat(), v.offY.toFloat()); scale(v.scale.toFloat(), v.scale.toFloat(), Offset.Zero) }) {
+                drawImage(img)
+            }
+            fun o(p: Pt) = v.toScreen(p).let { Offset(it.x.toFloat(), it.y.toFloat()) }
+            val w = 2.dp.toPx(); val r = 6.dp.toPx()
+            polygon(FloorState.area.map(::o), AREA_COLOR, w, closed = true)
+            FloorState.rooms.forEach { polygon(it.map(::o), ROOM_COLOR, w, closed = true, dashed = true) }
+            FloorState.walls.forEach { (a, b) -> drawLine(WALL_COLOR, o(a), o(b), 4.dp.toPx()) }
+            FloorState.calibPoints.forEach { drawCircle(PENDING_COLOR, r * 1.5f, o(Pt(it.px, it.py)), style = Stroke(w)) }
+            val taps = FloorState.taps.map(::o)
+            polygon(taps, TAP_COLOR, w, closed = false)
+            taps.forEach { drawCircle(TAP_COLOR, r, it) }
+            val pend = pending.map(::o)
+            polygon(pend, PENDING_COLOR, w, closed = false)
+            pend.forEach { drawCircle(PENDING_COLOR, r, it) }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val editable = image != null && !surveying && tool == Tool.NONE
+            FilledTonalButton(enabled = !surveying && tool == Tool.NONE, onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) {
+                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (image == null) "Load plan" else "Change plan")
+            }
+            Menu("Calibrate", editable, listOf("2-point scale" to { startTool(Tool.SCALE) }, "Reference points (≥ 3)" to { startTool(Tool.REF) }))
+            Menu("Draw", editable && calibrated, listOf(
+                "Walkable area" to { startTool(Tool.AREA) }, "Walls" to { startTool(Tool.WALL) }, "Room" to { startTool(Tool.ROOM) },
+                "Clear walls + rooms" to { FloorState.walls.clear(); FloorState.rooms.clear(); message = "Walls and rooms cleared" },
+            ))
+        }
+        val bannerText = buildString {
+            append(when {
+                dwellLeft > 0 -> "Hold still… ${dwellLeft} s left"
+                message.isNotEmpty() -> message
+                image == null -> "Start by loading a photo or drawing of the floor"
+                !calibrated -> "Calibrate the plan so taps become metres"
+                else -> "Ready. Press Start walk, then tap where you are"
+            })
+            if (surveying) append(" · ${FloorState.taps.size} taps")
+        }
+        Banner(bannerText, warning = bannerText.startsWith("⚠") || bannerText.startsWith("Calibration failed"))
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
+            shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                if (image == null) EmptyPlan { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+                else PlanCanvas()
+                if (image != null) Surface(
+                    onClick = ::fitView, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                    shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 2.dp,
+                ) { Text("Fit", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge) }
+                Row(
+                    Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when {
+                        tool != Tool.NONE -> {
+                            ExtendedFloatingActionButton(onClick = ::undo, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) { Text("Undo") }
+                            ExtendedFloatingActionButton(onClick = ::finishTool, containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary) {
+                                Icon(Icons.Filled.Check, null); Spacer(Modifier.width(8.dp)); Text("Done")
+                            }
+                            ExtendedFloatingActionButton(onClick = { tool = Tool.NONE; pending = emptyList(); message = "" },
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) { Text("Cancel") }
+                        }
+                        calibrated && !surveying -> ExtendedFloatingActionButton(
+                            onClick = { onToggleSurvey(); message = "Tap where you are now, then at every stop and turn" },
+                            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Start walk") }
+                        surveying -> {
+                            ExtendedFloatingActionButton(
+                                onClick = { if (dwellLeft == 0) { if (onDwellStart()) { dwellLeft = DWELL_S; message = "" } else message = "Tap where you are first" } },
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            ) {
+                                if (dwellLeft > 0) {
+                                    CircularProgressIndicator(progress = { 1f - dwellLeft / DWELL_S.toFloat() }, Modifier.size(22.dp), strokeWidth = 3.dp)
+                                    Spacer(Modifier.width(8.dp)); Text("${dwellLeft} s")
+                                } else Text("Stop here ${DWELL_S} s")
+                            }
+                            ExtendedFloatingActionButton(
+                                onClick = { if (dwellLeft == 0) { onToggleSurvey(); message = "Walk saved" } },
+                                containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
+                            ) { Icon(Icons.Filled.Check, null); Spacer(Modifier.width(8.dp)); Text("Finish") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    when (dialog) {
+        Tool.SCALE -> NumberDialog("Real distance between the two points", listOf("Metres (tape-measured)")) { vals ->
+            val pts = pending
+            dialog = null; tool = Tool.NONE; pending = emptyList()
+            if (vals == null || pts.size != 2) { message = "Calibration cancelled"; return@NumberDialog }
+            runCatching { metresPerPixel(pts[0], pts[1], vals[0]) }
+                .onSuccess {
+                    FloorState.affine = Affine.scale(it); FloorState.rmseM = null; FloorState.calibPoints.clear()
+                    pts.forEach { q -> FloorState.calibPoints += CalibPoint(q.x, q.y, q.x * it, q.y * it) }
+                    message = "Calibrated: %.4f m per pixel".format(it)
+                }
+                .onFailure { message = "Calibration failed: pick two different points" }
+        }
+        Tool.REF -> NumberDialog("Real position of this point", listOf("x (m)", "y (m, downwards)")) { vals ->
+            dialog = null
+            val p = pending.firstOrNull(); pending = emptyList()
+            if (vals != null && p != null) FloorState.calibPoints += CalibPoint(p.x, p.y, vals[0], vals[1])
+            message = "${FloorState.calibPoints.size} reference point(s). ${Tool.REF.hint}"
+        }
+        else -> {}
+    }
+}
+
+private fun DrawScope.polygon(pts: List<Offset>, color: Color, width: Float, closed: Boolean, dashed: Boolean = false) {
+    if (pts.size < 2) return
+    val path = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; if (closed) close() }
+    drawPath(path, color, style = Stroke(width, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(20f, 12f)) else null))
+}
+
+@Composable
+private fun Menu(label: String, enabled: Boolean, items: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(enabled = enabled, onClick = { open = true }) {
+            Text(label); Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(20.dp))
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            items.forEach { (t, action) -> DropdownMenuItem(text = { Text(t) }, onClick = { open = false; action() }) }
+        }
+    }
+}
+
+@Composable
+private fun Banner(text: String, warning: Boolean) {
+    val bg = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+    val fg = if (warning) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = bg) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (warning) Icons.Filled.Warning else Icons.Filled.Info, null, tint = fg, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            // fixed height: the plan must not move under the user's finger
+            Text(text, color = fg, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun EmptyPlan(onLoad: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Place, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("No floor plan yet", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text("Load a photo or drawing of the floor. Then calibrate it with a tape-measured distance.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onLoad) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Load floor plan") }
+    }
+}
+
+/** Asks for one or more decimal numbers; returns null on cancel. */
+@Composable
+private fun NumberDialog(title: String, labels: List<String>, onDone: (List<Double>?) -> Unit) {
+    val texts = remember { mutableStateListOf(*Array(labels.size) { "" }) }
+    val vals = texts.map { it.replace(',', '.').toDoubleOrNull() }
+    val ok = vals.all { it != null } && (labels.size > 1 || (vals[0] ?: 0.0) > 0)
+    AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEachIndexed { i, l ->
+                    OutlinedTextField(texts[i], { texts[i] = it }, label = { Text(l) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = ok, onClick = { onDone(vals.map { it!! }) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+    )
+}

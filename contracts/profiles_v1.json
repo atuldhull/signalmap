@@ -1,0 +1,10 @@
+{
+  "version": "v1",
+  "wifi_rssi":  {"excellent": -67, "good": -72, "fair": -80, "unusable": -85, "source": "Cisco VoWLAN / Mist SLE / Cisco CHD"},
+  "lte_rsrp":   {"excellent": -85, "good": -100, "fair": -110, "source": "TRAI Reg. 13 of 2026"},
+  "nr_ss_rsrp": {"excellent": -85, "good": -100, "fair": -110, "source": "TRAI Reg. 13 of 2026"},
+  "lte_rsrq_poor": -15, "sinr_poor": 0,
+  "perf": {"rtt_med_ms": 150, "loss_pct": 2},
+  "evidence": {"min_spots": 3, "wilson_lb": 0.5, "outage_min_sessions": 2, "outage_dwell_s": 30, "at_risk_fraction": 0.25},
+  "grid": {"indoor_m": 2, "outdoor_m": 20, "idw_p": 2, "idw_k": 8, "idw_R_indoor_m": 6, "wall_gamma": 0.3}
+}

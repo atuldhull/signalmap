@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px system-ui, sans-serif; color: #1d2733; height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; gap: 16px; align-items: center; padding: 8px 16px; border-bottom: 1px solid #d5dbe3; }
+header h1 { font-size: 18px; margin: 0 12px 0 0; }
+#status { margin-left: auto; color: #5b6b7d; }
+main { flex: 1; display: flex; min-height: 0; }
+#map { flex: 1; background: #f4f6f8; }
+aside { width: 280px; padding: 12px 16px; border-left: 1px solid #d5dbe3; overflow-y: auto; }
+aside h2 { font-size: 14px; margin: 12px 0 6px; }
+ul { list-style: none; margin: 0; padding: 0; }
+#legend li, #classLegend li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.swatch { width: 18px; height: 14px; border: 1px solid #8894a3; flex: none; }
+.note { color: #5b6b7d; font-size: 12px; }
+#zones li { padding: 6px 0; border-bottom: 1px solid #eef1f4; cursor: pointer; }
+#zones li:hover { background: #f4f6f8; }
+.cls { font-weight: 600; }
+.leaflet-interactive.insufficient { fill: url(#hatch); fill-opacity: 0.7; }
+.swatch.hatch { background: repeating-linear-gradient(45deg, #e3e6ea 0 3px, #8894a3 3px 5px); }
+.zone-label { font-weight: 600; background: #fff; border: 1px solid #1d2733; }

@@ -1,0 +1,12 @@
+# SignalMap — shared rules for every Claude window
+- Contracts live in contracts/ and android/.../core/ — never change them without the team agreeing.
+- Edit ONLY the folders your window owns (docs/08 §9). Need a change elsewhere? Say so instead.
+- Thresholds come from contracts/profiles_v1.json — never hard-code dBm values.
+- Wi-Fi and cellular stay separate everywhere (tables, thresholds, colours). Never compare RSSI with RSRP.
+- Missing radio values are null (Int.MAX_VALUE/UNAVAILABLE → null), never 0.
+- Never label an area dead without the evidence gate; unvisited = INSUFFICIENT.
+- "NR not reported" is a phone limitation, not a coverage gap — label it so.
+- Keep it simple: minimum code for the current phase; no speculative features.
+- Every change ships with a quick check (unit test or a run on a fixture) before commit.
+- Never store passwords, traffic, IMEI/IMSI or phone numbers; hash BSSIDs/cell IDs with HMAC.
+- Coordinate conventions: see contracts/README.md.
