@@ -60,8 +60,11 @@ object FloorState {
      * already calibrated, with its walls and walkable area, so a first-time user can start walking at once.
      */
     fun loadSample(ctx: Context) {
-        val bmp = ctx.assets.open(SAMPLE_ASSET).use { android.graphics.BitmapFactory.decodeStream(it) }
-        image = bmp.asImageBitmap(); imageUri = Uri.parse("file:///android_asset/$SAMPLE_ASSET"); floorId = "demo-f1"   // as the fixtures
+        // copy out of the APK: ContentResolver (the walk upload) cannot open file:///android_asset URIs
+        val file = java.io.File(ctx.cacheDir, SAMPLE_ASSET)
+        ctx.assets.open(SAMPLE_ASSET).use { input -> file.outputStream().use { input.copyTo(it) } }
+        val bmp = android.graphics.BitmapFactory.decodeFile(file.path)
+        image = bmp.asImageBitmap(); imageUri = Uri.fromFile(file); floorId = "demo-f1"   // as the fixtures
         listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
         affine = Affine.scale(SAMPLE_M_PER_PX); rmseM = null
         fun px(xM: Double, yM: Double) = Pt(xM / SAMPLE_M_PER_PX, yM / SAMPLE_M_PER_PX)
