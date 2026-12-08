@@ -7,9 +7,24 @@ cd backend
 .venv/Scripts/python -m uvicorn api.main:app --host 0.0.0.0 --port 8000   # phones + dashboard on the same hotspot
 .venv/Scripts/python -m pytest -q                                          # contracts, engine, synthetic truth, API
 .venv/Scripts/python -m analysis.mock --out data/mock                      # 4 mock sessions with planted problems
-.venv/Scripts/python -m tools.bundle --out ../experiments/bundle-mock --mock  # offline results bundle (v4 fallback)
+.venv/Scripts/python -m tools.bundle --out ../experiments/bundle-final --walks <walk id> ...  # offline results bundle (v4 fallback)
 ```
 Interactive API docs: `http://<laptop>:8000/docs`.
+
+## Demo day
+
+1. **Laptop:** `pip install -r requirements.txt` once (kriging needs `pykrige`), then start the server with the command
+   above. Find the laptop's address with `ipconfig` (IPv4 under Wireless LAN). When Windows asks, allow Python on
+   private networks, or the phones cannot reach it.
+2. **Phones:** same hotspot as the laptop. In the app's Settings, laptop address = `<laptop-ip>:8000`.
+3. **Dashboard:** `http://<laptop-ip>:8000/web/` (served by this server; do not also run `web/dev_server.py` on 8000).
+4. **Each walk:** Finish on the phone saves the walk to Downloads/SignalMap, uploads it with the plan picture and asks
+   for the analysis. The banner says whether the upload worked. If it failed, use the dashboard's
+   **Open walk › Upload a walk** with the saved JSON and the plan.
+5. **Fallback bundle:** after the final walks, build it with the `tools.bundle --walks` command above and open it once
+   with the server stopped (**Open walk › Choose files**, every file in the folder). Its `validation_table.md` holds
+   the validation tables for the results slides (`slides/b-opening-and-results.md`); each `report_*.pdf` is the PDF
+   report for one map.
 
 ## Endpoints (for A's dashboard and the phone; A's API: `web/SERVER_API.md`)
 

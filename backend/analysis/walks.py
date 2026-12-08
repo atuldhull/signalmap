@@ -102,19 +102,21 @@ def list_walks() -> list[dict]:
     return out
 
 
-def cell_metric(session: dict, operator: str) -> str | None:
-    """5G map if the phone reported SS-RSRP on at least as many serving rows as LTE RSRP, else the LTE map.
+def cell_metric(sessions: list[dict], operator: str) -> str | None:
+    """5G map if the phones reported SS-RSRP on at least as many serving rows as LTE RSRP, else the LTE map.
     (NSA phones that hide NR get the LTE anchor map: "NR not reported" is a phone limitation, not a coverage gap.)"""
-    sub = resolve_sub(session, operator)
-    rows = [r for r in session["cell"] if r["serving"] and r["sub_id"] == sub]
-    nr = sum(r.get("ss_rsrp") is not None for r in rows)
-    lte = sum(r.get("rsrp") is not None for r in rows)
+    nr = lte = 0
+    for session in sessions:
+        sub = resolve_sub(session, operator)
+        rows = [r for r in session["cell"] if r["serving"] and r["sub_id"] == sub]
+        nr += sum(r.get("ss_rsrp") is not None for r in rows)
+        lte += sum(r.get("rsrp") is not None for r in rows)
     if nr == 0 and lte == 0:
         return None
     return "nr_ss_rsrp" if nr >= lte else "lte_rsrp"
 
 
-def _slug(s: str) -> str:
+def slug(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9-]+", "_", s).strip("_").lower() or "x"
 
 
@@ -132,7 +134,7 @@ def analyse(wid: str) -> tuple[list[str], list[str]]:
             target, metric = f"wifi:{t['ssid']}", "wifi_rssi"
         else:
             target = f"cell:{t.get('operator') or ''}"
-            metric = cell_metric(session, t.get("operator") or "")
+            metric = cell_metric([session], t.get("operator") or "")
         if target in seen:
             continue
         seen.add(target)
@@ -144,7 +146,7 @@ def analyse(wid: str) -> tuple[list[str], list[str]]:
         except ValueError as e:
             notes.append(f"{target}: {e}")
             continue
-        name = f"result_{t['kind']}_{_slug(target.split(':', 1)[1])}.json"
+        name = f"result_{t['kind']}_{slug(target.split(':', 1)[1])}.json"
         _write(d / name, rec["result"])
         results.append(name)
     _write(d / "index.json", {"sessions": ["session.json"], "results": results})
