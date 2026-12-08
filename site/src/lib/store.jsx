@@ -7,6 +7,7 @@ export const DEMO = folderSource('/contracts/fixtures/', 'Demo walk (sample data
 export const walkSource = w => folderSource(`/walks/${encodeURIComponent(w.id)}/`, walkLabel(w), w.id);
 export const walkLabel = w => `Walk of ${new Date(w.started_ms).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
 const KEY = 'signalmap.walk';
+const tried = new Set();   // walks this page already asked the server to analyse
 
 export function StoreProvider({ children }) {
   const [profile, setProfile] = useState(null);
@@ -29,6 +30,14 @@ export function StoreProvider({ children }) {
       setWalk(w); setState({ loading: false, error: null });
       setTarget(t => (w.results.some(r => r.target === t) ? t : w.results[0].target));
       localStorage.setItem(KEY, src.id);
+      if (w.quick && src.id !== 'demo' && !tried.has(src.id)) {   // a fresh walk from the phone: analyse it once, then show the final maps
+        tried.add(src.id);
+        setState({ loading: false, error: null, analysing: true });
+        try {
+          await getJson('/analysis/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ walk_id: src.id }) });
+          return await open(src, prof);
+        } catch { setState({ loading: false, error: null }); }   // keep the quick maps; the Walks tab can retry
+      }
       return true;
     } catch (e) {
       setState({ loading: false, error: `Could not open ${src.label}: ${e.message}` });
@@ -42,7 +51,9 @@ export function StoreProvider({ children }) {
       try { prof = await getJson('/contracts/profiles_v1.json'); setProfile(prof); }
       catch (e) { setState({ loading: false, error: `Could not load the thresholds (profiles_v1.json): ${e.message}` }); return; }
       const list = await refreshWalks();
-      const saved = localStorage.getItem(KEY), hit = list.find(w => w.id === saved);
+      // a link can ask for a walk: #/map?walk=latest (the phone's "Full map on laptop") or ?walk=<id>
+      const want = new URLSearchParams(location.hash.split('?')[1] || '').get('walk');
+      const saved = want === 'latest' ? list[0]?.id : want || localStorage.getItem(KEY), hit = list.find(w => w.id === saved);
       if (!(hit && await open(walkSource(hit), prof))) await open(DEMO, prof);
     })();
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps

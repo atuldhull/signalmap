@@ -43,6 +43,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.signalmap.collect.SurveyRuntime
 import org.signalmap.engine.GridPreview
+import kotlin.math.roundToInt
+import android.net.Uri
 
 private val TAP_COLOR = Color(0xFF1B1F3B)
 private val PENDING_COLOR = Color(0xFFD7191C)
@@ -308,6 +310,7 @@ fun FloorPlanScreen(
             })
         }
         Banner(bannerText, warning = bannerText.startsWith("⚠") || bannerText.startsWith("Calibration failed"))
+        if (walked && !surveying) heatLayer?.let { Results(it) }
         Spacer(Modifier.height(8.dp))
         Surface(
             Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
@@ -434,6 +437,34 @@ private fun Banner(text: String, warning: Boolean) {
             // fixed height: the plan must not move under the user's finger
             Text(text, color = fg, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2)
         }
+    }
+}
+
+/** Step 4: what the walk found for the radio in the meter, and the full map on the laptop. */
+@Composable
+private fun Results(layer: HeatLayer) {
+    val ctx = LocalContext.current
+    val g = layer.grid
+    val a = g.cellM * g.cellM
+    val walkedM2 = (g.values.indices.count { !g.values[it].isNaN() && g.classes[it] != GridPreview.OUTSIDE } * a).roundToInt()   // what the map shows
+    val weakM2 = (g.classes.count { it == GridPreview.WEAK } * a).roundToInt()
+    val addr = org.signalmap.ui.parseLaptopAddr(
+        ctx.getSharedPreferences(org.signalmap.ui.PREFS, android.content.Context.MODE_PRIVATE).getString(org.signalmap.ui.KEY_LAPTOP, "") ?: "")
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Fact("Mapped", "$walkedM2 m²")
+        Fact("Weak", "$weakM2 m²", if (weakM2 > 0) Color(0xFFFDAE61) else MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.weight(1f))
+        if (addr != null) Button(onClick = {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("http://$addr/web/site/#/map?walk=latest")))
+        }) { Text("Full map on laptop") }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = color)
     }
 }
 

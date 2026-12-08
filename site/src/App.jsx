@@ -29,7 +29,7 @@ function WalkSwitch() {
 }
 
 function Shell() {
-  const { error, walk, loading } = useStore();
+  const { error, walk, loading, analysing } = useStore();
   const loc = useLocation();
   return (
     <div className="shell">
@@ -41,7 +41,8 @@ function Shell() {
         <WalkSwitch />
       </header>
       {error && <div className="banner bad" role="alert">{error}</div>}
-      {walk?.quick && <div className="banner">Quick maps from this walk only. Run the analysis on the Walks tab for the final maps and zones.</div>}
+      {analysing && <div className="banner" role="status">Analysing this walk on the laptop. The final maps appear in a few seconds.</div>}
+      {walk?.quick && !analysing && <div className="banner">Quick maps from this walk only. Run the analysis on the Walks tab for the final maps and zones.</div>}
       <main key={loc.pathname}>
         {!walk && loading ? <div className="loading">Opening the walk…</div> : (
           <Suspense fallback={<div className="loading">Loading the 3D view…</div>}>
