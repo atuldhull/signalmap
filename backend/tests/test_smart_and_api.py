@@ -4,6 +4,7 @@ import copy
 import pytest
 from fastapi.testclient import TestClient
 
+from analysis import store
 from api.main import app
 from smart.compare import compare_runs
 from smart.cv import validate
@@ -77,10 +78,48 @@ def test_api_end_to_end(fixture_sessions, mock_sessions):
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
     assert c.get("/runs/does-not-exist/grid").status_code == 404
 
-    # Dashboard feed (same layout as contracts/fixtures/): newest run per target + the sessions it used.
-    idx = c.get("/dashboard/index.json").json()
-    assert idx["results"] == [f"runs/{r2['run_id']}.json"]
-    assert sorted(idx["sessions"]) == sorted(f"sessions/{s}.json" for s in ids)
-    res = c.get("/dashboard/" + idx["results"][0]).json()
-    assert res["target"] == "cell:Airtel" and res["cells"] and "polygon" in res["zones"][0]
-    assert c.get("/dashboard/" + idx["sessions"][0]).json()["floor"]["calibration"]["affine"]
+
+def test_walk_api_for_the_dashboard():
+    """web/SERVER_API.md: multipart upload -> walk folder -> analysis of every target -> files the dashboard opens."""
+    import json
+    from analysis.profiles import CONTRACTS
+    c = TestClient(app)
+    assert c.get("/health").json()["ok"] is True
+    session = (CONTRACTS / "fixtures" / "session_demo.json").read_bytes()
+    plan = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10]) + bytes(range(256)) * 4            # binary with CR/LF inside must survive
+    image = json.loads(session)["floor"]["image"]
+    r = c.post("/ingest", files={"session": ("session.json", session, "application/json"), "plan": (image, plan, "image/png")})
+    assert r.status_code == 200, r.text
+    wid = r.json()["id"]
+    assert [w["id"] for w in c.get("/walks").json()] == [wid]
+    assert c.get(f"/walks/{wid}/index.json").json() == {"sessions": ["session.json"], "results": []}
+    assert c.get(f"/walks/{wid}/{image}").content == plan
+
+    r = c.post("/analysis/run", json={"walk_id": wid})
+    assert r.status_code == 200, r.text
+    names = r.json()["results"]
+    assert c.get(f"/walks/{wid}/index.json").json()["results"] == names
+    got = {c.get(f"/walks/{wid}/{n}").json()["target"]: c.get(f"/walks/{wid}/{n}").json() for n in names}
+    assert set(got) == {"wifi:Hostel-Net", "cell:Jio", "cell:Airtel"}
+    assert all(res["cells"] for res in got.values())
+    w = c.get("/walks").json()[0]
+    assert set(w["targets"]) == set(got) and w["floor_id"] and w["started_ms"] > 0 and w["duration_s"] > 0
+
+    # Same session again replaces the walk and drops its old analysis.
+    assert c.post("/ingest", files={"session": ("session.json", session, "application/json")}).json()["id"] == wid
+    assert c.get(f"/walks/{wid}/index.json").json()["results"] == []
+    assert c.get("/walks/../index.json").status_code == 404
+    assert c.get(f"/walks/{wid}/%2e%2e").status_code == 404          # encoded: reaches the route as ".."
+    assert c.post("/analysis/run", json={"walk_id": "nope"}).status_code == 404
+    bad = c.post("/ingest", files={"plan": (image, plan, "image/png")})
+    assert bad.status_code == 422 and "session" in bad.json()["error"]
+
+    # Live readings: newest per device; junk values become null.
+    assert c.post("/live", json={"device": "Pixel", "t_ms": 1, "wifi": {"ssid": "Hostel-Net", "rssi": -58},
+                                 "cells": [{"operator": "Jio", "mode": "5G SA", "dbm": 5, "note": ""}]}).json() == {"ok": True}
+    dev = c.get("/live").json()["devices"][0]
+    assert dev["device"] == "Pixel" and dev["wifi"]["rssi"] == -58 and dev["cells"][0]["dbm"] is None
+
+    # The dashboard itself and the profile it reads.
+    assert c.get("/web/").status_code == 200
+    assert c.get("/contracts/profiles_v1.json").json()["version"]

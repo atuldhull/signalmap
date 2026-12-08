@@ -62,7 +62,8 @@ object AppGraph {
         Live.cells.clear()
         SurveyWiring.positionSource = pos
         surveyStartedElapsedMs = SystemClock.elapsedRealtime()
-        SurveyService.start(app, SurveyConfig(mode = if (outdoor) "outdoor" else "indoor", floorId = if (outdoor) null else FloorState.floorId))
+        SurveyService.start(app, SurveyConfig(mode = if (outdoor) "outdoor" else "indoor", floorId = if (outdoor) null else FloorState.floorId,
+            elapsedStartMs = surveyStartedElapsedMs))   // one clock: the session and C's reader share this origin
         this.outdoor = outdoor
         startedAt = System.currentTimeMillis()
         surveying = true

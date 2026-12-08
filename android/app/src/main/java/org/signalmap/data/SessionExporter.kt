@@ -6,6 +6,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import org.json.JSONArray
 import org.json.JSONObject
 import org.signalmap.collect.QualityGate
@@ -81,29 +82,69 @@ class SessionExporter(private val ctx: Context, private val db: SessionDb) {
         Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Export SignalMap session")
 
-    /** POST to http://<laptop>:8000/ingest. Blocking: call from a background thread. Returns (ok, message). */
-    fun upload(baseUrl: String, json: String): Pair<Boolean, String> = try {
-        val conn = URL(baseUrl.trimEnd('/') + "/ingest").openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 5_000
-        conn.readTimeout = 30_000
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-        val code = conn.responseCode
-        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-        conn.disconnect()
-        (code in 200..299) to "HTTP $code $body"
+    /**
+     * Upload a finished walk to the laptop (web/SERVER_API.md): POST /ingest as multipart form with `session` (the JSON)
+     * and `plan` (the plan picture, indoor walks only), then POST /analysis/run {walk_id} so the dashboard finds the
+     * results. Blocking: call from a background thread. Returns (ok, message).
+     */
+    fun upload(baseUrl: String, json: String, floor: Floor?): Pair<Boolean, String> = try {
+        val base = baseUrl.trimEnd('/')
+        val boundary = "signalmap-" + System.nanoTime()
+        val (code, body) = post("$base/ingest", "multipart/form-data; boundary=$boundary") { out ->
+            fun part(name: String, file: String, type: String, bytes: ByteArray) {
+                out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"; filename=\"$file\"\r\n" +
+                    "Content-Type: $type\r\n\r\n").toByteArray(Charsets.UTF_8))
+                out.write(bytes); out.write("\r\n".toByteArray())
+            }
+            part("session", "session.json", "application/json", json.toByteArray(Charsets.UTF_8))
+            if (floor != null) {
+                val bytes = ctx.contentResolver.openInputStream(floor.imageUri)?.use { it.readBytes() }
+                    ?: error("cannot read the plan image")
+                part("plan", imageName(floor), ctx.contentResolver.getType(floor.imageUri) ?: "image/png", bytes)
+            }
+            out.write("--$boundary--\r\n".toByteArray())
+        }
+        if (code !in 200..299) false to "HTTP $code $body"
+        else {
+            val walkId = JSONObject(body).getString("id")
+            val (c2, b2) = post("$base/analysis/run", "application/json") {
+                it.write(JSONObject().put("walk_id", walkId).toString().toByteArray(Charsets.UTF_8))
+            }
+            (c2 in 200..299) to (if (c2 in 200..299) "walk $walkId analysed" else "walk $walkId stored; analysis: HTTP $c2 $b2")
+        }
     } catch (e: Exception) {
         false to (e.message ?: e.toString())
+    }
+
+    private fun post(url: String, contentType: String, write: (java.io.OutputStream) -> Unit): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 5_000
+            conn.readTimeout = 60_000
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", contentType)
+            conn.outputStream.use(write)
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            return code to body
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Picker URIs carry no usable file name: the plan is named <floor_id>.<ext> in floor.image and in the upload. */
+    private fun imageName(f: Floor): String {
+        val ext = runCatching { MimeTypeMap.getSingleton().getExtensionFromMimeType(ctx.contentResolver.getType(f.imageUri)) }
+            .getOrNull() ?: "png"
+        return f.floorId.replace(Regex("[^A-Za-z0-9._-]"), "_") + "." + ext
     }
 
     /** A's floorplan.Floor -> schema "floor" object. Coordinates are already floor metres (y down, origin top-left). */
     private fun floorJson(f: Floor): JSONObject {
         fun pts(p: List<List<Double>>) = JSONArray(p.map { JSONArray(listOf(it[0], it[1])) })
         val area = f.accessibleArea.takeIf { it.size >= 3 } ?: imageRect(f)
-        val image = f.imageUri.lastPathSegment?.substringAfterLast('/') ?: "${f.floorId}.png"
-        return JSONObject().put("floor_id", f.floorId).put("image", image).put("w_px", f.wPx).put("h_px", f.hPx)
+        return JSONObject().put("floor_id", f.floorId).put("image", imageName(f)).put("w_px", f.wPx).put("h_px", f.hPx)
             .put("calibration", JSONObject()
                 .put("points", JSONArray(f.calibPoints.map {
                     JSONObject().put("px", it.px).put("py", it.py).put("x_m", it.xM).put("y_m", it.yM)

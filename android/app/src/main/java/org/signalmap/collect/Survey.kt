@@ -52,11 +52,17 @@ data class SurveyConfig(
     val probeEnabled: Boolean = true,         // 5 x RTT to <laptop>/ping at each S1 stop
     val autoUpload: Boolean = true,           // POST /ingest when the survey stops
     val scanThrottleDisabled: Boolean? = null, // developer toggle state if known (doc 08 phone checklist)
+    /**
+     * SystemClock.elapsedRealtime() the app took when "Start walk" was pressed, so the session, C's cell reader and the
+     * position source share one origin exactly. Null = the service takes it. Ignored if it is in the future.
+     */
+    val elapsedStartMs: Long? = null,
 ) {
     fun toJson(): String = JSONObject().put("mode", mode).put("protocol", protocol).put("floorId", floorId ?: JSONObject.NULL)
         .put("wifiSsid", wifiSsid ?: JSONObject.NULL).put("laptopUrl", laptopUrl ?: JSONObject.NULL)
         .put("probeEnabled", probeEnabled).put("autoUpload", autoUpload)
-        .put("scanThrottleDisabled", scanThrottleDisabled ?: JSONObject.NULL).toString()
+        .put("scanThrottleDisabled", scanThrottleDisabled ?: JSONObject.NULL)
+        .put("elapsedStartMs", elapsedStartMs ?: JSONObject.NULL).toString()
 
     companion object {
         fun fromJson(s: String): SurveyConfig {
@@ -64,7 +70,8 @@ data class SurveyConfig(
             fun str(k: String) = if (o.isNull(k)) null else o.getString(k)
             return SurveyConfig(o.getString("mode"), o.getString("protocol"), str("floorId"), str("wifiSsid"), str("laptopUrl"),
                 o.getBoolean("probeEnabled"), o.getBoolean("autoUpload"),
-                if (o.isNull("scanThrottleDisabled")) null else o.getBoolean("scanThrottleDisabled"))
+                if (o.isNull("scanThrottleDisabled")) null else o.getBoolean("scanThrottleDisabled"),
+                if (!o.has("elapsedStartMs") || o.isNull("elapsedStartMs")) null else o.getLong("elapsedStartMs"))
         }
 
         /** The laptop address A's settings screen saves ("ip:port" in prefs "signalmap" / "laptop_addr"). */
@@ -79,6 +86,13 @@ object SurveyRuntime {
     @Volatile var recorder: SessionRecorder? = null
         internal set
     @Volatile var lastExport: ExportResult? = null
+        internal set
+    /**
+     * SystemClock.elapsedRealtime() at the start of the current (or last) survey: the t_ms origin of every row.
+     * SurveyService sets it before it starts any source, so a source can convert absolute times in start():
+     * t_ms = elapsedRealtimeMs - elapsedStartMs. 0 before the first survey.
+     */
+    @Volatile var elapsedStartMs: Long = 0L
         internal set
     /** The survey screen listens to keep the screen on while running (see KeepScreenOn). */
     @Volatile var listener: ((running: Boolean) -> Unit)? = null

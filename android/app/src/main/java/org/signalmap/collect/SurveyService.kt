@@ -67,7 +67,11 @@ class SurveyService : Service() {
         val hasher = ProjectSettings.hasher(this)
         val db = SessionDb(this)
         val sessionId = UUID.randomUUID().toString()
-        val ert0 = SystemClock.elapsedRealtime()
+        // One clock for everyone: the origin the app took at "Start walk" if given (A passes the same value to C's
+        // reader), else now. Published before any source starts, for sources that read SurveyRuntime instead.
+        val now = SystemClock.elapsedRealtime()
+        val ert0 = cfg.elapsedStartMs?.takeIf { it in 0L..now } ?: now
+        SurveyRuntime.elapsedStartMs = ert0
         val rec = SessionRecorder(db, QualityGate(profiles.gate()), sessionId, ert0, profiles.positionJoinMs())
         recorder = rec
         RecordingSink.attach(rec)
@@ -126,11 +130,12 @@ class SurveyService : Service() {
     private fun export(db: SessionDb, sessionId: String, cfg: SurveyConfig): ExportResult {
         val ex = SessionExporter(this, db)
         return try {
-            val json = ex.buildJson(sessionId, SurveyWiring.floor())
+            val floor = if (cfg.mode == "indoor") SurveyWiring.floor() else null   // outdoor walks have no plan
+            val json = ex.buildJson(sessionId, floor)
             val uri = ex.saveToDownloads(sessionId, json)
             val laptop = cfg.laptopUrl ?: SurveyConfig.laptopUrlFromSettings(this)
             if (cfg.autoUpload && laptop != null) {
-                val (ok, msg) = ex.upload(laptop, json)
+                val (ok, msg) = ex.upload(laptop, json, floor)
                 ExportResult(sessionId, uri, ok, if (ok) "Uploaded to laptop" else "Upload failed ($msg); share the file instead")
             } else ExportResult(sessionId, uri, false, "Saved to Downloads/SignalMap")
         } catch (e: Exception) {

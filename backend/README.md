@@ -11,18 +11,21 @@ cd backend
 ```
 Interactive API docs: `http://<laptop>:8000/docs`.
 
-## Endpoints (for A's dashboard and the phone)
+## Endpoints (for A's dashboard and the phone; A's API: `web/SERVER_API.md`)
 
 | Method + path | Body / query | Returns |
 |---|---|---|
-| `GET /health` | | `{status, schema_version, profile_version}` |
+| `GET /health` | | `{ok: true, status, schema_version, profile_version}` |
 | `GET /ping` | | `{ok: true}` (phone RTT probe) |
-| `POST /ingest` | session JSON (`contracts/session_v1.schema.json`) | `{session_id, stored, replaced, quality, counts}`; 422 lists schema errors |
+| `POST /ingest` | multipart form: `session` (`contracts/session_v1.schema.json`) + `plan` (picture named in `floor.image`; none for outdoor walks), or the bare session JSON | `{id: <walk id>, session_id, stored, replaced, quality, counts}`; 422 lists schema errors. Same session again = same walk, old analysis dropped |
 | `GET /sessions` | | list of session summaries |
-| `POST /analysis/run` | `{session_ids, target, metric, algorithm?="idw_wall", seed?}` | results JSON (`contracts/results_v1.schema.json`) |
+| `POST /analysis/run` | `{walk_id}` (phone + dashboard) or `{session_ids, target, metric, algorithm?="idw_wall", seed?}` | walk: `{walk_id, results: [file names], skipped}`, one results file per target (cellular: 5G SS-RSRP map if the phone reported it on at least as many rows as LTE RSRP, else the LTE map); otherwise one results JSON |
 | `GET /runs` · `GET /runs/{id}` | | run list · full run record (params, code version, gate counts, per-cell evidence) |
 | `GET /runs/{id}/grid` · `/zones` | | results JSON · its zones |
-| `GET /dashboard/index.json` (+ `sessions/{id}.json`, `runs/{id}.json`) | | live feed for A's dashboard, laid out like `contracts/fixtures/`: newest run per target + the sessions it used. Open `web/index.html?data=http://<laptop>:8000/dashboard/` |
+| `GET /walks` | | `[{id, floor_id, started_ms, duration_s, targets}]`, newest first |
+| `GET /walks/{id}/{file}` | | `index.json`, `session.json`, a results file or the plan picture (folder laid out like `contracts/fixtures/`) |
+| `POST /live` · `GET /live` | `{device, t_ms, wifi, cells}` | newest reading per device, in memory, forgotten after 60 s · `{devices: [... age_s]}` |
+| `GET /web/` | | A's dashboard, served by this server (it reads `/contracts/profiles_v1.json`) |
 | `POST /analysis/validate` | `{session_ids, target, metric, buffer_m?, block_m?, n_boot?, seed?}` | logged spatial-CV run: table per scheme + decision |
 | `POST /compare` | `{run_a, run_b}` | `{summary, cells: [{x, y, a, b, delta, se_diff, status}]}`, status = improved / deteriorated / unchanged / not_comparable |
 | `POST /analysis/device_offset` | `{ref_session, other_session, target, metric}` | `{offset_db, slope, n_pairs, pairs}` (logged) |
