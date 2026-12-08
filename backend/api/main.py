@@ -112,6 +112,33 @@ def runs() -> list[dict]:
     return out
 
 
+# A's dashboard reads a folder laid out like contracts/fixtures/ (index.json + one file per session/result).
+# Point it at the laptop with web/index.html?data=http://<laptop>:8000/dashboard/
+@app.get("/dashboard/index.json")
+def dashboard_index() -> dict:
+    latest: dict[str, str] = {}                      # newest run per target (the dashboard picks results by target)
+    for rid in store.list_ids("runs"):
+        latest[store.load("runs", rid)["result"]["target"]] = rid
+    sids: list[str] = []
+    for rid in latest.values():
+        for sid in store.load("runs", rid)["result"].get("session_ids", []):
+            if sid not in sids and store.exists("sessions", sid):
+                sids.append(sid)
+    if not sids:
+        sids = store.list_ids("sessions")[-1:]
+    return {"sessions": [f"sessions/{s}.json" for s in sids], "results": [f"runs/{r}.json" for r in latest.values()]}
+
+
+@app.get("/dashboard/sessions/{session_id}.json")
+def dashboard_session(session_id: str) -> dict:
+    return _load("sessions", session_id)
+
+
+@app.get("/dashboard/runs/{run_id}.json")
+def dashboard_run(run_id: str) -> dict:
+    return _load("runs", run_id)["result"]
+
+
 @app.get("/runs/{run_id}")
 def run(run_id: str) -> dict:
     """Full run record: result + parameters + provenance (code version, gate counts) + per-cell evidence."""

@@ -76,3 +76,11 @@ def test_api_end_to_end(fixture_sessions, mock_sessions):
     pdf = c.get(f"/report/{r2['run_id']}")
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
     assert c.get("/runs/does-not-exist/grid").status_code == 404
+
+    # Dashboard feed (same layout as contracts/fixtures/): newest run per target + the sessions it used.
+    idx = c.get("/dashboard/index.json").json()
+    assert idx["results"] == [f"runs/{r2['run_id']}.json"]
+    assert sorted(idx["sessions"]) == sorted(f"sessions/{s}.json" for s in ids)
+    res = c.get("/dashboard/" + idx["results"][0]).json()
+    assert res["target"] == "cell:Airtel" and res["cells"] and "polygon" in res["zones"][0]
+    assert c.get("/dashboard/" + idx["sessions"][0]).json()["floor"]["calibration"]["affine"]
