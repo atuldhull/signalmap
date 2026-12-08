@@ -55,7 +55,7 @@ export default function ThreeD() {
     <div className="page threed">
       <header className="page-head row">
         <div><h1>3D</h1><p className="lede">Strong signal stands tall, weak signal sinks. Turn the model to see where the floor drops away.</p></div>
-        <div className="seg-btns big" role="radiogroup" aria-label="Model">
+        <div className="seg-btns lg" role="radiogroup" aria-label="Model">
           <button role="radio" aria-checked={mode === 'walk'} className={mode === 'walk' ? 'on' : ''} onClick={() => setMode('walk')}>This walk</button>
           <button role="radio" aria-checked={mode === 'house'} className={mode === 'house' ? 'on' : ''} onClick={() => setMode('house')}>Example house</button>
         </div>

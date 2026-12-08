@@ -14,6 +14,7 @@ const STAIR = { x0: 16, x1: 21, z0: 6, z1: 8 };   // climbs east, from the groun
 const COLORS = ['#2c7bb6', '#abd9e9', '#ffffbf', '#fdae61', '#d7191c'];
 const WALL = 0xf6f4f0, INK = 0x1b1f3b, TEAL = 0x0f766e;
 const $ = id => document.getElementById(id);
+if (window.top !== window.self) document.querySelector('.note a')?.remove();   // shown inside the site's 3D tab: no way back to leave
 
 // ---- the house: wall segments [x0, z0, x1, z1] per floor (doors are the gaps) ----
 const seg = (x0, z0, x1, z1, kind = 'wall') => ({ a: [x0, z0], b: [x1, z1], kind });

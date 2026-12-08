@@ -303,7 +303,7 @@ main .banner { margin: 0 0 1rem; }
 .seg-btns { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 3px; gap: 2px; }
 .seg-btns button { border: 0; background: none; padding: 0.35rem 0.9rem; border-radius: 999px; font-weight: 600; font-size: 0.9rem; color: var(--paper-2); }
 .seg-btns button.on { background: var(--paper); color: var(--ink); }
-.seg-btns.big button { padding: 0.5rem 1.2rem; font-size: 1rem; }
+.seg-btns.lg button { padding: 0.5rem 1.2rem; font-size: 1rem; }
 .page.threed { max-width: 1500px; }
 .three-wrap { display: grid; gap: 0.8rem; }
 .three-bar { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; }
