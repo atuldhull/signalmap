@@ -15,10 +15,54 @@ const REPLAY_MS = 14000;   // a whole walk replays in 14 s, whatever its real le
 const $ = id => document.getElementById(id);
 
 let profile, sessions = [], results = [], floorGeo = null, terrain = null;
-let cut = null, cutKind = null, pinned = null;   // cut-off in dBm (null = off); pinned spot [x, y] in metres
+let cut = null, cutKind = null, pinned = null;
+let source = null;   // where the open walk came from: { label, url(name), load(), dispose?() }   // cut-off in dBm (null = off); pinned spot [x, y] in metres
 const kindOf = t => t.split(':')[0];
 const nameOf = t => kindOf(t) === 'wifi' ? `Wi-Fi ${t.slice(5)}` : t.slice(5);
 const getJson = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url} (${r.status})`); return r.json(); };
+
+// A folder shaped like contracts/fixtures/ (index.json + files): the fixtures, or one walk on the laptop server.
+function folderSource(base, label) {
+  return {
+    label, url: name => base + encodeURI(String(name)),
+    async load() {
+      const index = await getJson(base + 'index.json');
+      const list = k => (Array.isArray(index[k]) ? index[k] : []).filter(n => typeof n === 'string');
+      return { sessions: await Promise.all(list('sessions').map(f => getJson(base + encodeURI(f)))),
+               results: await Promise.all(list('results').map(f => getJson(base + encodeURI(f)))) };
+    },
+  };
+}
+
+/** Open a walk from any source. On failure the walk already shown stays. */
+async function loadFrom(src) {
+  $('status').textContent = `Opening ${src.label}…`;
+  try {
+    const got = await src.load();
+    const ss = (got.sessions || []).filter(x => x && typeof x === 'object');
+    if (!ss.length) throw new Error('no walk found in it');
+    const floorId = ss[0].floor?.floor_id;
+    const rs = (got.results || []).filter(r => r && typeof r.target === 'string' && Array.isArray(r.cells) && Array.isArray(r.zones) && r.cell_m > 0
+      && (!r.floor_id || !floorId || r.floor_id === floorId));   // never draw another floor's map on this plan
+    if (!rs.length) throw new Error('this walk has no maps for its floor yet: run an analysis first');
+    ss.forEach(x => ['positions', 'wifi', 'cell'].forEach(k => { if (!Array.isArray(x[k])) x[k] = []; }));
+    setFloor(ss[0]);   // throws on a bad calibration, before anything is replaced
+    play(false);
+    if (source && source !== src) source.dispose?.();
+    sessions = ss; results = rs; source = src;
+    tEnd = Math.max(0, ...sessions[0].positions.map(p => p.t_ms).filter(Number.isFinite));
+    const group = (kind, label) => { const g = results.filter(r => kindOf(r.target) === kind);
+      return g.length ? `<optgroup label="${label}">${g.map(r => `<option value="${esc(r.target)}">${esc(nameOf(r.target))}</option>`).join('')}</optgroup>` : ''; };
+    views[0].select.innerHTML = group('wifi', 'Wi-Fi networks') + group('cell', 'Mobile operators');
+    views.forEach(v => drawFloor(v, sessions[0]));
+    $('status').textContent = `${src.label}: ${sessions.length} walk${sessions.length > 1 ? 's' : ''}, ${results.length} map${results.length > 1 ? 's' : ''}`;
+    render();
+    return true;
+  } catch (e) {
+    $('status').textContent = `Could not open ${src.label}: ${e.message}`; console.error(e);
+    return false;
+  }
+}
 
 // ---------- scale: bands come only from profiles_v1.json ----------
 function bands(target) {
@@ -137,7 +181,7 @@ const shown = () => (comparing() ? views : views.slice(0, 1)).map(v => results.f
 function drawFloor(view, sess) {
   const f = floorGeo.f, bounds = [L.latLng(-f.h_px, 0), L.latLng(0, f.w_px)];
   view.layers.floor.clearLayers();
-  L.imageOverlay(DATA + f.image, bounds).addTo(view.layers.floor);
+  L.imageOverlay(source.url(f.image), bounds).addTo(view.layers.floor);
   (f.walls || []).forEach(w => L.polyline(w.map(([x, y]) => ll(x, y)), { color: '#4B5170', weight: 3, interactive: false }).addTo(view.layers.floor));
   L.polyline(sess.positions.filter(p => p.x_m != null).map(p => ll(p.x_m, p.y_m)),
     { color: '#1B1F3B', weight: 2, dashArray: '3 5', interactive: false }).addTo(view.layers.floor);
@@ -278,6 +322,7 @@ function replayTo(frac) {
   $('clock').textContent = `${mmss(t)} / ${mmss(tEnd)}`;
 }
 function play(on) {
+  if (!results.length) on = false;
   playing = on; $('play').classList.toggle('on', on);
   if (on) pin(null);
   $('play').setAttribute('aria-label', on ? 'Pause the replay' : 'Replay the walk');
@@ -312,7 +357,7 @@ function showTerrain(res) {
     return best;
   };
   terrain.show({
-    imageUrl: DATA + floorGeo.f.image, w: floorGeo.wM, h: floorGeo.hM, walls: floorGeo.f.walls,
+    imageUrl: source.url(floorGeo.f.image), w: floorGeo.wM, h: floorGeo.hM, walls: floorGeo.f.walls,
     cells: res.cells.filter(c => c.value != null).map(c => ({ x: c.x, y: c.y, g, value: c.value, color: colorFor(c.value, b), t: reached(c.x + g / 2, c.y + g / 2) })),
     zones: res.zones.map(z => z.polygon), heightOf: v => heightOf(v, b), hoverCb: hover, clickCb: clickAt,
   });
@@ -359,26 +404,12 @@ function link(a, b) {
 }
 
 async function main() {
-  try {
-    profile = await getJson(PROFILE_URL);
-    const index = await getJson(DATA + 'index.json');
-    sessions = await Promise.all(index.sessions.map(f => getJson(DATA + f)));
-    results = await Promise.all(index.results.map(f => getJson(DATA + f)));
-    if (!sessions.length || !results.length) throw new Error('no walks or maps yet: run an analysis first');
-    results = results.filter(r => typeof r.target === 'string' && Array.isArray(r.cells) && Array.isArray(r.zones) && r.cell_m > 0);
-    if (!results.length) throw new Error('the map files are not in the expected format');
-    sessions.forEach(s => ['positions', 'wifi', 'cell'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; }));
-    setFloor(sessions[0]);
-    tEnd = Math.max(0, ...sessions[0].positions.map(p => p.t_ms).filter(Number.isFinite));
-    const group = (kind, label) => { const rs = results.filter(r => kindOf(r.target) === kind);
-      return rs.length ? `<optgroup label="${label}">${rs.map(r => `<option value="${esc(r.target)}">${esc(nameOf(r.target))}</option>`).join('')}</optgroup>` : ''; };
-    views[0].select.innerHTML = group('wifi', 'Wi-Fi networks') + group('cell', 'Mobile operators');
-    views.forEach(v => drawFloor(v, sessions[0]));
-    views.forEach(v => { v.map.on('mousemove', e => hover(fromLatLng(e))); v.map.on('mouseout', () => hover(null)); v.map.on('click', e => clickAt(fromLatLng(e))); });
-    link(views[0], views[1]); link(views[1], views[0]);
-    $('status').textContent = `${sessions.length} walk${sessions.length > 1 ? 's' : ''}, ${results.length} maps`;
-    render();
-  } catch (e) { $('status').textContent = `Could not load data: ${e.message}`; console.error(e); }
+  try { profile = await getJson(PROFILE_URL); }
+  catch (e) { $('status').textContent = `Could not load the signal thresholds: ${e.message}`; console.error(e); return; }
+  views.forEach(v => { v.map.on('mousemove', e => results.length && hover(fromLatLng(e))); v.map.on('mouseout', () => results.length && hover(null));
+    v.map.on('click', e => results.length && clickAt(fromLatLng(e))); });
+  link(views[0], views[1]); link(views[1], views[0]);
+  await loadFrom(folderSource(DATA, DATA === '../contracts/fixtures/' ? 'Demo walk' : 'Shared walk'));
 }
 ['target', 'target2', 'compare'].forEach(id => $(id).onchange = render);
 ['showGrid', 'showClasses', 'showPoints'].forEach(id => $(id).onchange = syncLayers);

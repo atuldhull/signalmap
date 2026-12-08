@@ -39,3 +39,19 @@ class LaptopAddrTest {
         listOf("", "192.168.1.5", "http://1.2.3.4:80", "1.2.3.4:0", "1.2.3.4:70000", "a b:80").forEach { assertEquals(null, parseLaptopAddr(it)) }
     }
 }
+
+class LivePayloadTest {
+    @Test fun carriesNamesAndValuesOnly() {
+        val wifi = org.signalmap.core.WifiSample(0, "connected", "hashed-bssid", "Hostel-Net", -61, 5180, null, null)
+        val cells = listOf(ChipInfo("Jio", "5G SA", -97, null, ""), ChipInfo("Airtel", null, null, null, ""))
+        val j = livePayload("Pixel", 5, wifi, cells)
+        assertEquals("Pixel", j.getString("device")); assertEquals(5L, j.getLong("t_ms"))
+        assertEquals("Hostel-Net", j.getJSONObject("wifi").getString("ssid")); assertEquals(-61, j.getJSONObject("wifi").getInt("rssi"))
+        val c = j.getJSONArray("cells")
+        assertEquals(listOf("Jio", "5G SA", -97), listOf(c.getJSONObject(0).get("operator"), c.getJSONObject(0).get("mode"), c.getJSONObject(0).get("dbm")))
+        assertEquals(true, c.getJSONObject(1).isNull("mode") && c.getJSONObject(1).isNull("dbm"))
+        assertEquals(false, j.toString().contains("hashed-bssid"))
+    }
+
+    @Test fun noWifiIsNull() = assertEquals(true, livePayload("P", 0, null, emptyList()).isNull("wifi"))
+}

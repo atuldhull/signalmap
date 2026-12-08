@@ -10,3 +10,4 @@ local.properties
 __pycache__/
 *.pyc
 .env
+web/.devdata/

@@ -95,6 +95,18 @@ fun SettingsScreen() {
             }
         }
         SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Share live readings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Sends this phone's current Wi-Fi and mobile signal to the laptop once a second, so the dashboard shows it live. Network names and signal values only.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = LiveShare.enabled, onCheckedChange = { LiveShare.enabled = it })
+            }
+            if (LiveShare.status.isNotEmpty()) Text(LiveShare.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        SectionCard {
             Text("About", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Thresholds: profile v1 (Wi-Fi: Cisco/Mist; cellular: TRAI 2026)", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

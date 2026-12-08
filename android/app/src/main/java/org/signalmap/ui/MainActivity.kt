@@ -44,6 +44,7 @@ private fun App() {
     var granted by remember { mutableStateOf(hasPreciseLocation(ctx)) }
     var tab by remember { mutableIntStateOf(0) }
     SimDriver()
+    LiveShareDriver()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
