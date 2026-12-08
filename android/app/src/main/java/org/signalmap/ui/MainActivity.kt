@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.signalmap.floorplan.FloorPlanScreen
+import org.signalmap.floorplan.FloorState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,11 +65,15 @@ private fun App() {
             when {
                 !granted -> PermissionScreen { granted = true }
                 tab == 0 -> Column {
-                    LiveStrip()
+                    SignalMeter(AppGraph.surveying)
                     FloorPlanScreen(
                         surveying = AppGraph.surveying,
                         onToggleSurvey = { if (AppGraph.surveying) AppGraph.stopSurvey() else AppGraph.startSurvey() },
-                        onTap = AppGraph.position::tap,
+                        onTap = { x, y ->
+                            AppGraph.position.tap(x, y)
+                            if (Sim.enabled) Sim.tick(x)        // the made-up reading follows the tap at once
+                            FloorState.tapColors += Live.levelNow()?.color
+                        },
                         onDwellStart = AppGraph.position::dwellStart,
                         onDwellEnd = { AppGraph.position.dwellEnd() },
                     )
@@ -83,7 +88,7 @@ private fun App() {
 @Composable
 private fun SimPill() {
     Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(end = 8.dp)) {
-        Text("SIMULATED", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
+        Text("Simulated", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }

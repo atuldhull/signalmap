@@ -20,6 +20,8 @@ import org.signalmap.core.*
 object Live {
     var wifi by mutableStateOf<WifiSample?>(null)
     val cells = mutableStateMapOf<Int, CellSample>()   // serving cell per SIM (subId)
+    var selected by mutableStateOf("wifi")              // radio shown in the meter: "wifi" or "sim<subId>"
+    var levelNow: () -> Level? = { null }               // reads its level right now; colours the walked route
 }
 
 /** Passes every sample on to [inner] and keeps the latest values for the live view. */
@@ -52,51 +54,4 @@ fun cellChip(subId: Int, name: String?, c: CellSample?, p: Profile): ChipInfo {
         else -> "no reading"
     }
     return ChipInfo(who, modeLabel(c.mode), v, lvl, detail)
-}
-
-/** Live readings as chips: Wi-Fi first, then one chip per SIM. Wi-Fi and cellular never share a scale. */
-@Composable
-fun LiveStrip() {
-    val profile = Profile.get(LocalContext.current)
-    val subs = remember { AppGraph.cell.subscriptions() }
-    val ids = (subs.map { it.first } + Live.cells.keys).distinct()
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SignalChip(wifiChip(Live.wifi, profile))
-        if (ids.isEmpty()) SignalChip(ChipInfo("Mobile", null, null, null, "no SIM data yet"))
-        ids.forEach { id -> SignalChip(cellChip(id, subs.firstOrNull { it.first == id }?.second, Live.cells[id], profile)) }
-    }
-}
-
-@Composable
-private fun SignalChip(c: ChipInfo) {
-    Surface(
-        shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(c.level?.color ?: MaterialTheme.colorScheme.outlineVariant, CircleShape))
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    if (c.badge != null) {
-                        Spacer(Modifier.width(6.dp))
-                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                            Text(c.badge, Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                    if (c.value != null) {
-                        Spacer(Modifier.width(8.dp))
-                        Text("${c.value} dBm", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                Text(listOfNotNull(c.level?.label, c.detail).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
 }

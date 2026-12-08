@@ -25,6 +25,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -36,13 +38,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private val TAP_COLOR = Color(0xFF0F766E)
+private val TAP_COLOR = Color(0xFF1B1F3B)
 private val PENDING_COLOR = Color(0xFFD7191C)
 private val AREA_COLOR = Color(0xFF2C7BB6)
 private val WALL_COLOR = Color(0xFFE66100)
 private val ROOM_COLOR = Color(0xFF5D3A9B)
 const val DWELL_S = 10
 private const val RMSE_WARN_M = 1.0
+private const val GRID_M = 2.0
+private val GRID_COLOR = Color(0x1A1B1F3B)
 
 private enum class Tool(val hint: String) {
     NONE(""),
@@ -171,8 +175,20 @@ fun FloorPlanScreen(
         ) {
             val v = view ?: return@Canvas
             val img = image ?: return@Canvas
-            withTransform({ translate(v.offX.toFloat(), v.offY.toFloat()); scale(v.scale.toFloat(), v.scale.toFloat(), Offset.Zero) }) {
+            // the plan as a white sheet lying on the table: soft shadow, then the drawing
+            val sx = v.offX.toFloat(); val sy = v.offY.toFloat()
+            val sw = (img.width * v.scale).toFloat(); val sh = (img.height * v.scale).toFloat()
+            drawRect(Color(0x141B1F3B), Offset(sx + 2.dp.toPx(), sy + 5.dp.toPx()), Size(sw, sh))
+            withTransform({ translate(sx, sy); scale(v.scale.toFloat(), v.scale.toFloat(), Offset.Zero) }) {
                 drawImage(img)
+            }
+            // 2 m survey grid (the analysis resolution), only once the plan is calibrated without rotation
+            FloorState.affine?.takeIf { it.b == 0.0 && it.d == 0.0 }?.let { t ->
+                val stepX = (GRID_M / t.a * v.scale).toFloat(); val stepY = (GRID_M / t.e * v.scale).toFloat()
+                if (stepX > 6f && stepY > 6f) {
+                    var x = sx; while (x <= sx + sw) { drawLine(GRID_COLOR, Offset(x, sy), Offset(x, sy + sh), 1f); x += stepX }
+                    var y = sy; while (y <= sy + sh) { drawLine(GRID_COLOR, Offset(sx, y), Offset(sx + sw, y), 1f); y += stepY }
+                }
             }
             fun o(p: Pt) = v.toScreen(p).let { Offset(it.x.toFloat(), it.y.toFloat()) }
             val w = 2.dp.toPx(); val r = 6.dp.toPx()
@@ -180,9 +196,18 @@ fun FloorPlanScreen(
             FloorState.rooms.forEach { polygon(it.map(::o), ROOM_COLOR, w, closed = true, dashed = true) }
             FloorState.walls.forEach { (a, b) -> drawLine(WALL_COLOR, o(a), o(b), 4.dp.toPx()) }
             if (tool == Tool.REF) FloorState.calibPoints.forEach { drawCircle(PENDING_COLOR, r * 1.5f, o(Pt(it.px, it.py)), style = Stroke(w)) }
+            // the walked route, each leg painted with the live signal colour at the tap that ended it
             val taps = FloorState.taps.map(::o)
-            polygon(taps, TAP_COLOR, w, closed = false)
-            taps.forEach { drawCircle(TAP_COLOR, r, it) }
+            val legW = 6.dp.toPx()
+            taps.zipWithNext().forEachIndexed { i, (a, z) ->
+                drawLine(Color.White, a, z, legW + 3.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(FloorState.tapColors.getOrNull(i + 1) ?: TAP_COLOR, a, z, legW, cap = StrokeCap.Round)
+            }
+            taps.forEachIndexed { i, c ->
+                drawCircle(Color.White, r, c)
+                drawCircle(FloorState.tapColors.getOrNull(i) ?: TAP_COLOR, r - 2.dp.toPx(), c)
+                drawCircle(TAP_COLOR, r, c, style = Stroke(1.5.dp.toPx()))
+            }
             val pend = pending.map(::o)
             polygon(pend, PENDING_COLOR, w, closed = false)
             pend.forEach { drawCircle(PENDING_COLOR, r, it) }
@@ -219,7 +244,7 @@ fun FloorPlanScreen(
         Spacer(Modifier.height(8.dp))
         Surface(
             Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
-            shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Box(Modifier.fillMaxSize()) {

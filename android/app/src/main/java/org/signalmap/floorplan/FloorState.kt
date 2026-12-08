@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
@@ -31,6 +32,7 @@ object FloorState {
     val walls = mutableStateListOf<Pair<Pt, Pt>>()
     val rooms = mutableStateListOf<List<Pt>>()
     val taps = mutableStateListOf<Pt>()                 // this walk's taps
+    val tapColors = mutableStateListOf<Color?>()        // live signal colour at each tap (null = no reading)
 
     fun load(ctx: Context, uri: Uri) {
         val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
@@ -43,7 +45,7 @@ object FloorState {
         }
         image = bmp.asImageBitmap(); imageUri = uri
         affine = null; rmseM = null
-        listOf(calibPoints, area, walls, rooms, taps).forEach { it.clear() }
+        listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
     }
 
     fun toMetres(p: Pt): Pt? = affine?.apply(p)

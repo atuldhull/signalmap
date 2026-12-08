@@ -31,7 +31,7 @@ object AppGraph {
     // B: move start/stop into SurveyService (location foreground service). Keep it started from the
     // visible "Start walk" button: Android 14+ only allows that from the foreground.
     fun startSurvey() {
-        FloorState.taps.clear()
+        FloorState.taps.clear(); FloorState.tapColors.clear()
         position.start(sink)
         cell.start(sink)
         startedAt = System.currentTimeMillis()
