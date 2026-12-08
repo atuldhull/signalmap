@@ -11,8 +11,13 @@ def data_dir() -> Path:
     return Path(os.environ.get("SIGNALMAP_DATA", Path(__file__).resolve().parents[1] / "data"))
 
 
+def valid_id(name: str) -> bool:
+    """Safe file name: letters, digits, '.', '_', '-' only (no paths), and not '.' or '..'."""
+    return bool(_ID.match(name)) and name not in (".", "..")
+
+
 def _path(kind: str, item_id: str) -> Path:
-    if not _ID.match(item_id):
+    if not valid_id(item_id):
         raise ValueError(f"invalid id {item_id!r}")
     d = data_dir() / kind
     d.mkdir(parents=True, exist_ok=True)

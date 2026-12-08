@@ -23,6 +23,7 @@ Interactive API docs: `http://<laptop>:8000/docs`.
 | `GET /runs` · `GET /runs/{id}` | | run list · full run record (params, code version, gate counts, per-cell evidence) |
 | `GET /runs/{id}/grid` · `/zones` | | results JSON · its zones |
 | `GET /dashboard/index.json` (+ `sessions/{id}.json`, `runs/{id}.json`) | | live feed for A's dashboard, laid out like `contracts/fixtures/`: newest run per target + the sessions it used. Open `web/index.html?data=http://<laptop>:8000/dashboard/` |
+| `GET /dashboard/{image}` | | the plan picture named in the session's `floor.image` (`<floor_id>.<ext>`). The phone does not upload it: copy the plan once to `backend/data/floors/<that name>` |
 | `POST /analysis/validate` | `{session_ids, target, metric, buffer_m?, block_m?, n_boot?, seed?}` | logged spatial-CV run: table per scheme + decision |
 | `POST /compare` | `{run_a, run_b}` | `{summary, cells: [{x, y, a, b, delta, se_diff, status}]}`, status = improved / deteriorated / unchanged / not_comparable |
 | `POST /analysis/device_offset` | `{ref_session, other_session, target, metric}` | `{offset_db, slope, n_pairs, pairs}` (logged) |

@@ -139,6 +139,18 @@ def dashboard_run(run_id: str) -> dict:
     return _load("runs", run_id)["result"]
 
 
+@app.get("/dashboard/{image}")
+def dashboard_floor_image(image: str) -> FileResponse:
+    """Plan image named in the session's floor.image (the phone names it <floor_id>.<ext>). The phone does not
+    upload the picture: copy the plan once into $SIGNALMAP_DATA/floors/ under that name."""
+    if not store.valid_id(image):
+        raise HTTPException(404, "invalid image name")
+    path = store.data_dir() / "floors" / image
+    if not path.is_file():
+        raise HTTPException(404, f"floor image {image} not found: copy the plan to {path}")
+    return FileResponse(path)
+
+
 @app.get("/runs/{run_id}")
 def run(run_id: str) -> dict:
     """Full run record: result + parameters + provenance (code version, gate counts) + per-cell evidence."""

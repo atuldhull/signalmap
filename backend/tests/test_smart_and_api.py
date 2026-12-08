@@ -4,6 +4,7 @@ import copy
 import pytest
 from fastapi.testclient import TestClient
 
+from analysis import store
 from api.main import app
 from smart.compare import compare_runs
 from smart.cv import validate
@@ -83,4 +84,10 @@ def test_api_end_to_end(fixture_sessions, mock_sessions):
     assert sorted(idx["sessions"]) == sorted(f"sessions/{s}.json" for s in ids)
     res = c.get("/dashboard/" + idx["results"][0]).json()
     assert res["target"] == "cell:Airtel" and res["cells"] and "polygon" in res["zones"][0]
-    assert c.get("/dashboard/" + idx["sessions"][0]).json()["floor"]["calibration"]["affine"]
+    floor = c.get("/dashboard/" + idx["sessions"][0]).json()["floor"]
+    assert floor["calibration"]["affine"]
+    assert c.get("/dashboard/" + floor["image"]).status_code == 404          # plan not copied to data/floors yet
+    (store.data_dir() / "floors").mkdir(parents=True, exist_ok=True)
+    (store.data_dir() / "floors" / floor["image"]).write_bytes(b"\x89PNG\r\n\x1a\n")
+    assert c.get("/dashboard/" + floor["image"]).content.startswith(b"\x89PNG")
+    assert c.get("/dashboard/..").status_code == 404

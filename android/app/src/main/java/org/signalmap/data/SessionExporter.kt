@@ -6,6 +6,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import org.json.JSONArray
 import org.json.JSONObject
 import org.signalmap.collect.QualityGate
@@ -102,7 +103,10 @@ class SessionExporter(private val ctx: Context, private val db: SessionDb) {
     private fun floorJson(f: Floor): JSONObject {
         fun pts(p: List<List<Double>>) = JSONArray(p.map { JSONArray(listOf(it[0], it[1])) })
         val area = f.accessibleArea.takeIf { it.size >= 3 } ?: imageRect(f)
-        val image = f.imageUri.lastPathSegment?.substringAfterLast('/') ?: "${f.floorId}.png"
+        // Picker URIs carry no usable file name: name the plan <floor_id>.<ext>; the laptop serves it from data/floors/.
+        val ext = runCatching { MimeTypeMap.getSingleton().getExtensionFromMimeType(ctx.contentResolver.getType(f.imageUri)) }
+            .getOrNull() ?: "png"
+        val image = f.floorId.replace(Regex("[^A-Za-z0-9._-]"), "_") + "." + ext
         return JSONObject().put("floor_id", f.floorId).put("image", image).put("w_px", f.wPx).put("h_px", f.hPx)
             .put("calibration", JSONObject()
                 .put("points", JSONArray(f.calibPoints.map {
