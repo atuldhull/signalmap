@@ -26,6 +26,7 @@ import org.signalmap.floorplan.FloorPlanScreen
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppGraph.initialize(applicationContext)
         enableEdgeToEdge()
         setContent { SignalMapTheme { App() } }
     }
@@ -90,4 +91,3 @@ private fun RecordingPill(startedAt: Long) {
         }
     }
 }
-
