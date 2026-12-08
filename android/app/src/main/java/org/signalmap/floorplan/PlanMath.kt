@@ -41,6 +41,8 @@ data class CalibPoint(val px: Double, val py: Double, val xM: Double, val yM: Do
 data class Affine(val a: Double, val b: Double, val c: Double, val d: Double, val e: Double, val f: Double) {
     fun apply(p: Pt) = Pt(a * p.x + b * p.y + c, d * p.x + e * p.y + f)
     fun toList() = listOf(a, b, c, d, e, f)
+    /** Metres back to plan pixels. */
+    fun inverse(): Affine { val det = a * e - b * d; return Affine(e / det, -b / det, (b * f - e * c) / det, -d / det, a / det, (d * c - a * f) / det) }
     companion object { fun scale(s: Double) = Affine(s, 0.0, 0.0, 0.0, s, 0.0) }
 }
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +31,7 @@ private fun neededPermissions() = buildList {
     add(ACCESS_FINE_LOCATION); add(ACCESS_COARSE_LOCATION)   // together, so the user can pick Precise
     add(READ_PHONE_STATE)
     if (Build.VERSION.SDK_INT >= 33) add(POST_NOTIFICATIONS)
+    if (Build.VERSION.SDK_INT >= 29) add(ACTIVITY_RECOGNITION)
 }.toTypedArray()
 
 @Composable
@@ -42,7 +44,7 @@ fun PermissionScreen(onGranted: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Before you start", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("SignalMap needs three permissions to measure signal.", style = MaterialTheme.typography.bodyLarge,
+        Text("SignalMap needs these permissions to measure signal.", style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         SectionCard {
             PermRow(Icons.Filled.LocationOn, "Precise location",
@@ -51,6 +53,8 @@ fun PermissionScreen(onGranted: () -> Unit) {
             PermRow(Icons.Filled.Phone, "Phone state", "Tells your SIMs apart (e.g. Jio and Airtel). We never read your number, IMEI or calls.")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             PermRow(Icons.Filled.Notifications, "Notifications", "Shows that a survey is running.")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            PermRow(Icons.Filled.Person, "Physical activity", "Counts your steps so the map follows you as you walk, with only a few taps. Optional.")
         }
         Text("While a walk is running, Android shows a location indicator in the status bar.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

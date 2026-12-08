@@ -37,18 +37,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.signalmap.collect.SurveyRuntime
+import org.signalmap.engine.GridPreview
 
 private val TAP_COLOR = Color(0xFF1B1F3B)
 private val PENDING_COLOR = Color(0xFFD7191C)
 private val AREA_COLOR = Color(0xFF2C7BB6)
-private val WALL_COLOR = Color(0xFFE66100)
+private val WALL_COLOR = Color(0xFF1B1F3B)
 private val ROOM_COLOR = Color(0xFF5D3A9B)
 const val DWELL_S = 10
 private const val RMSE_WARN_M = 1.0
 private const val GRID_M = 2.0
-private val GRID_COLOR = Color(0x1A1B1F3B)
+private val GRID_COLOR = Color(0x141B1F3B)
+private const val HEAT_ALPHA = 0.6f
+
+/** B's on-device preview grid for the radio shown in the meter, with the colour for a value. */
+class HeatLayer(val grid: GridPreview, val color: (Float) -> Color)
 
 private enum class Tool(val hint: String) {
     NONE(""),
@@ -70,6 +78,11 @@ fun FloorPlanScreen(
     onTap: (xM: Double, yM: Double) -> Unit,
     onDwellStart: () -> Boolean,
     onDwellEnd: () -> Unit,
+    livePos: () -> Pair<Double, Double>? = { null },    // metres, from the step tracker
+    stepping: () -> Boolean = { false },                // the phone's steps are counted
+    following: () -> Boolean = { false },               // ...and the dot follows them
+    liveColor: () -> Color? = { null },                 // live level colour, for the trail
+    heat: () -> HeatLayer? = { null },                  // runs off the main thread
 ) {
     val ctx = LocalContext.current
     val image = FloorState.image
@@ -82,6 +95,11 @@ fun FloorPlanScreen(
     var dwellLeft by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
     var walked by remember { mutableStateOf(false) }   // a walk has been finished on this plan
+    var here by remember { mutableStateOf<Pt?>(null) }               // "you are here", plan pixels
+    var follow by remember { mutableStateOf(false) }
+    var steps by remember { mutableStateOf(false) }
+    val trail = remember { mutableStateListOf<Pair<Pt, Color>>() }     // where the dot has been, in the signal colour there
+    var heatLayer by remember { mutableStateOf<HeatLayer?>(null) }
     val isSurveying by rememberUpdatedState(surveying)
     val tapTo by rememberUpdatedState(onTap)
 
@@ -138,6 +156,24 @@ fun FloorPlanScreen(
         }
         message = ""
     }
+    // while walking: move the dot with the steps, and repaint the live heatmap every 2 s
+    LaunchedEffect(surveying) {
+        if (!surveying) { here = null; return@LaunchedEffect }
+        trail.clear(); heatLayer = null
+        var n = 0
+        while (true) {
+            steps = stepping(); follow = following()
+            val inv = FloorState.affine?.inverse()
+            here = livePos()?.let { (x, y) -> inv?.apply(Pt(x, y)) }
+            here?.takeIf { follow }?.let { p ->
+                val lastP = trail.lastOrNull()?.first
+                if (lastP == null || Math.hypot(p.x - lastP.x, p.y - lastP.y) * (FloorState.affine?.a ?: 1.0) > 0.4)
+                    trail += p to (liveColor() ?: TAP_COLOR)
+            }
+            if (n++ % 5 == 0) heatLayer = withContext(Dispatchers.Default) { runCatching { heat() }.getOrNull() } ?: heatLayer
+            delay(400)
+        }
+    }
     LaunchedEffect(dwellLeft) {
         if (dwellLeft > 0) {
             delay(1000); dwellLeft--
@@ -146,6 +182,8 @@ fun FloorPlanScreen(
     }
 
     @Composable fun PlanCanvas() {
+        val pulse by rememberInfiniteTransition(label = "here").animateFloat(
+            0.7f, 1.15f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
         Canvas(
             Modifier.fillMaxSize().clipToBounds().padding(8.dp)
                 .onSizeChanged { size = it }
@@ -177,7 +215,7 @@ fun FloorPlanScreen(
                                     isSurveying && m != null -> {
                                         FloorState.taps += p
                                         tapTo(m.x, m.y)
-                                        message = "Tap at (%.1f, %.1f) m".format(m.x, m.y)
+                                        message = ""
                                     }
                                     m == null -> message = "Calibrate first"
                                     else -> message = "Press Start walk, then tap where you are"
@@ -206,6 +244,8 @@ fun FloorPlanScreen(
             }
             fun o(p: Pt) = v.toScreen(p).let { Offset(it.x.toFloat(), it.y.toFloat()) }
             val w = 2.dp.toPx(); val r = 6.dp.toPx()
+            val inv = FloorState.affine?.inverse()
+            heatLayer?.let { h -> if (inv != null) drawHeat(h, inv, ::o) }
             polygon(FloorState.area.map(::o), AREA_COLOR, w, closed = true)
             FloorState.rooms.forEach { polygon(it.map(::o), ROOM_COLOR, w, closed = true, dashed = true) }
             FloorState.walls.forEach { (a, b) -> drawLine(WALL_COLOR, o(a), o(b), 4.dp.toPx()) }
@@ -222,6 +262,13 @@ fun FloorPlanScreen(
                 drawCircle(FloorState.tapColors.getOrNull(i) ?: TAP_COLOR, r - 2.dp.toPx(), c)
                 drawCircle(TAP_COLOR, r, c, style = Stroke(1.5.dp.toPx()))
             }
+            trail.forEach { (p, c) -> drawCircle(c, 3.5.dp.toPx(), o(p)) }
+            here?.let { p ->
+                val c = o(p)
+                drawCircle(Color(0x332C7BB6), r * 3.2f * pulse, c)
+                drawCircle(Color.White, r * 1.5f, c)
+                drawCircle(Color(0xFF2C7BB6), r * 1.1f, c)
+            }
             val pend = pending.map(::o)
             polygon(pend, PENDING_COLOR, w, closed = false)
             pend.forEach { drawCircle(PENDING_COLOR, r, it) }
@@ -229,8 +276,9 @@ fun FloorPlanScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Steps(when { image == null -> 0; !calibrated -> 1; walked && !surveying -> 3; else -> 2 })
-        Row(
+        // while walking the plan gets the room: the steps and plan tools are no use mid-walk
+        if (!surveying) Steps(when { image == null -> 0; !calibrated -> 1; walked -> 3; else -> 2 })
+        if (!surveying) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -251,10 +299,13 @@ fun FloorPlanScreen(
                 message.isNotEmpty() -> message
                 image == null -> "Step 1: load a plan of the floor, or try the sample floor"
                 !calibrated -> "Step 2: Calibrate. Tap two points on the plan and type the real distance between them"
+                surveying && FloorState.taps.isEmpty() -> "Tap the plan where you are standing to begin"
+                surveying && follow -> "The dot follows your steps. Tap the plan only if it drifts"
+                surveying && steps -> "Walk to the first corner or turn and tap it there. After that the dot follows your steps"
+                surveying -> "Tap the plan where you are at every stop and turn"
                 walked -> "Walk saved. See it in Walks, or start another walk"
                 else -> "Step 3: press Start walk, then tap where you are as you walk"
             })
-            if (surveying) append(" · ${FloorState.taps.size} taps")
         }
         Banner(bannerText, warning = bannerText.startsWith("⚠") || bannerText.startsWith("Calibration failed"))
         Spacer(Modifier.height(8.dp))
@@ -292,7 +343,7 @@ fun FloorPlanScreen(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) { Text("Cancel") }
                         }
                         calibrated && !surveying -> ExtendedFloatingActionButton(
-                            onClick = { onToggleSurvey(); message = "Tap where you are now, then at every stop and turn" },
+                            onClick = { onToggleSurvey(); message = "" },
                             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
                         ) { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Start walk") }
                         surveying -> {
@@ -336,6 +387,20 @@ fun FloorPlanScreen(
             message = "${FloorState.calibPoints.size} reference point(s). ${Tool.REF.hint}"
         }
         else -> {}
+    }
+}
+
+/** Each 2 m cell of the live preview with a value, as a tinted quad on the plan. */
+private fun DrawScope.drawHeat(h: HeatLayer, inv: Affine, o: (Pt) -> Offset) {
+    val g = h.grid
+    for (j in 0 until g.ny) for (i in 0 until g.nx) {
+        val k = j * g.nx + i
+        val v = g.values[k]
+        if (v.isNaN() || g.classes[k] == GridPreview.OUTSIDE) continue
+        val x0 = g.x0 + i * g.cellM; val y0 = g.y0 + j * g.cellM
+        val q = listOf(Pt(x0, y0), Pt(x0 + g.cellM, y0), Pt(x0 + g.cellM, y0 + g.cellM), Pt(x0, y0 + g.cellM)).map { o(inv.apply(it)) }
+        val path = Path().apply { moveTo(q[0].x, q[0].y); q.drop(1).forEach { lineTo(it.x, it.y) }; close() }
+        drawPath(path, h.color(v).copy(alpha = HEAT_ALPHA))
     }
 }
 

@@ -22,6 +22,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import org.signalmap.collect.KeepScreenOn
+import org.signalmap.collect.SurveyRuntime
+import org.signalmap.data.PreviewTarget
+import org.signalmap.floorplan.HeatLayer
+import kotlin.math.roundToInt
 import org.signalmap.floorplan.FloorPlanScreen
 import org.signalmap.floorplan.FloorState
 import org.signalmap.position.GpsPositionSource
@@ -34,6 +44,10 @@ class MainActivity : ComponentActivity() {
         if (AppGraph.gps == null) AppGraph.gps = GpsPositionSource(applicationContext)
         setContent { SignalMapTheme { App() } }
     }
+
+    // B's hook: keep the screen on while a walk runs (Android slows signal readings with the screen off)
+    override fun onResume() { super.onResume(); KeepScreenOn.bind(this) }
+    override fun onPause() { KeepScreenOn.unbind(this); super.onPause() }
 }
 
 private val TABS = listOf<Pair<String, ImageVector>>("Indoor" to Icons.Filled.Home, "Outdoor" to Icons.Filled.Place, "Walks" to Icons.AutoMirrored.Filled.List, "Settings" to Icons.Filled.Settings)
@@ -44,6 +58,8 @@ private fun App() {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(hasPreciseLocation(ctx)) }
     var tab by remember { mutableIntStateOf(0) }
+    // asked once, at the first walk, on installs that granted the other permissions before step counting existed
+    val stepPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { askedSteps = true; AppGraph.startSurvey() }
     SimDriver()
     LiveShareDriver()
     Scaffold(
@@ -74,7 +90,11 @@ private fun App() {
                     if (Live.wifi == null && Live.cells.isEmpty() && !Sim.enabled && !AppGraph.surveying) NoReadingsHint()
                     FloorPlanScreen(
                         surveying = AppGraph.surveying && !AppGraph.outdoor,
-                        onToggleSurvey = { if (!AppGraph.surveying) AppGraph.startSurvey() else if (!AppGraph.outdoor) AppGraph.stopSurvey() },
+                        onToggleSurvey = {
+                            if (AppGraph.surveying) { if (!AppGraph.outdoor) AppGraph.stopSurvey() }
+                            else if (needsStepPermission(ctx)) stepPerm.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                            else AppGraph.startSurvey()
+                        },
                         onTap = { x, y ->
                             AppGraph.position.tap(x, y)
                             if (Sim.enabled) Sim.tick(x)        // the made-up reading follows the tap at once
@@ -82,6 +102,11 @@ private fun App() {
                         },
                         onDwellStart = AppGraph.position::dwellStart,
                         onDwellEnd = { AppGraph.position.dwellEnd() },
+                        livePos = AppGraph.position::estimate,
+                        stepping = { AppGraph.position.stepping },
+                        following = { AppGraph.position.following },
+                        liveColor = { Live.levelNow()?.color },
+                        heat = { previewLayer(ctx) },
                     )
                 }
                 tab == 1 -> OutdoorScreen()
@@ -90,6 +115,25 @@ private fun App() {
             }
         }
     }
+}
+
+private var askedSteps = false
+
+private fun needsStepPermission(ctx: Context) = !askedSteps && Build.VERSION.SDK_INT >= 29 &&
+    ctx.checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+
+/** B's on-device preview for the radio shown in the meter, coloured with the same scale as the meter. */
+private fun previewLayer(ctx: Context): HeatLayer? {
+    val p = Profile.get(ctx)
+    val sel = Live.selected
+    val sub = sel.removePrefix("sim").toIntOrNull()
+    val (target, bands) = when {
+        sub == null -> PreviewTarget.Wifi(Live.wifi?.ssid) to p.wifi
+        Live.cells[sub]?.ssRsrp != null -> PreviewTarget.Nr(sub) to p.nr
+        else -> PreviewTarget.Lte(sub) to p.lte
+    }
+    val g = SurveyRuntime.preview(ctx, target) ?: return null
+    return HeatLayer(g) { v -> level(v.roundToInt(), bands).color }
 }
 
 /** Shown while nothing is being measured (an emulator, or a phone without the readers): offers made-up readings. */

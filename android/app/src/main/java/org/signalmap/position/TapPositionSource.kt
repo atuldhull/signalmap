@@ -10,22 +10,44 @@ const val TAP_ERR_M = 1.0          // typical error of one tap on the plan
 const val UNC_GROWTH_PER_M = 0.1   // extra uncertainty per metre away from the nearest tap
 
 /**
- * Indoor positioning by tapping the plan at every start, stop and turn (G-NetTrack / Anritsu method).
- * Each tap emits an Anchor and a "tap" fix; the walk since the previous tap is filled in at 1 Hz
- * along a straight line ("interp" fixes, emitted when the next tap arrives).
+ * Indoor positioning by tapping the plan (G-NetTrack / Anritsu method), helped by step counting.
+ * Each tap emits an Anchor and a "tap" fix. The walk since the previous tap is filled in when the next tap
+ * arrives ("interp" fixes): along the traced steps if [steps] could trace them (see StepTracker), else at 1 Hz
+ * along a straight line. With steps, one tap at the start and one at the first turn are enough; later taps
+ * only correct drift.
  * uncM = tap error + growth with distance from the nearest tap + the plan's calibration RMSE (if known).
  */
 class TapPositionSource(
     private val calibRmseM: () -> Double? = { null },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : PositionSource {
+    /** Set once a Context exists (AppGraph.initialize). Null = taps only. */
+    var sensors: StepSensors? = null
+    private val steps = StepTracker()
+    /** True while the phone's steps are being counted. */
+    @Volatile var stepping = false; private set
     private var sink: SampleSink? = null
     private var t0 = 0L
     private var last: Anchor? = null
 
-    @Synchronized override fun start(sink: SampleSink) { this.sink = sink; t0 = clock(); last = null }
+    @Synchronized override fun start(sink: SampleSink) {
+        this.sink = sink; t0 = clock(); last = null; steps.reset()
+        stepping = sensors?.start { elapsedMs, heading -> steps.step(elapsedMs - t0, heading) } == true
+    }
 
-    @Synchronized override fun stop() { sink = null; last = null }
+    @Synchronized override fun stop() {
+        sensors?.stop(); stepping = false
+        sink?.let { s -> steps.tail(baseM()).forEach(s::position) }
+        sink = null; last = null
+    }
+
+    /** Live position in metres for the "you are here" dot; null before the first tap, or while steps cannot be placed yet. */
+    fun estimate(): Pair<Double, Double>? = if (sink == null) null else steps.estimate()
+
+    /** True once a leg has taught the tracker the plan's rotation: from then on the dot follows the steps. */
+    val following: Boolean get() = stepping && steps.rotation != null
+
+    private fun baseM() = TAP_ERR_M + (calibRmseM()?.takeIf { it.isFinite() && it > 0 } ?: 0.0)
 
     @Synchronized override fun tap(xM: Double, yM: Double) { mark(xM, yM, "tap") }
 
@@ -37,8 +59,9 @@ class TapPositionSource(
     private fun mark(xM: Double, yM: Double, kind: String) {
         val s = sink ?: return
         val a = Anchor(clock() - t0, xM, yM, kind)
-        val base = TAP_ERR_M + (calibRmseM()?.takeIf { it.isFinite() && it > 0 } ?: 0.0)
-        last?.let { prev -> interpolate(prev, a, baseM = base).forEach(s::position) }
+        val base = baseM()
+        val traced = steps.tap(a, base)
+        last?.let { prev -> (traced ?: interpolate(prev, a, baseM = base)).forEach(s::position) }
         s.anchor(a)
         s.position(PositionFix(a.tMs, "tap", xM, yM, null, null, null, base.toFloat()))
         last = a

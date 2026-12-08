@@ -18,6 +18,7 @@ import org.signalmap.data.RecordingSink
 import org.signalmap.floorplan.FloorState
 import org.signalmap.floorplan.Pt
 import org.signalmap.position.GpsPositionSource
+import org.signalmap.position.StepSensors
 import org.signalmap.position.TapPositionSource
 
 const val PREFS = "signalmap"
@@ -51,6 +52,7 @@ object AppGraph {
         SurveyWiring.cellSource = cellReader
         SurveyWiring.sink = sink
         SurveyWiring.floor = { FloorState.floor(FloorState.floorId) }
+        position.sensors = StepSensors(app)
     }
 
     /** False if a walk is already running, or GPS is unavailable for an outdoor walk. Call from the visible screen. */
