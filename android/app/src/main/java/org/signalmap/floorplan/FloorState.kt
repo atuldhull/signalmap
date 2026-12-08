@@ -31,6 +31,7 @@ object FloorState {
 
     var image by mutableStateOf<ImageBitmap?>(null); private set
     var imageUri by mutableStateOf<Uri?>(null); private set
+    var floorId by mutableStateOf("floor-1"); private set   // ties a walk's session to its maps (results floor_id)
     var affine by mutableStateOf<Affine?>(null)
     var rmseM by mutableStateOf<Double?>(null)          // null for a 2-point scale (no redundancy)
     val calibPoints = mutableStateListOf<CalibPoint>()
@@ -49,7 +50,7 @@ object FloorState {
                 d.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
             }
         }
-        image = bmp.asImageBitmap(); imageUri = uri
+        image = bmp.asImageBitmap(); imageUri = uri; floorId = "floor-${System.currentTimeMillis() / 1000}"
         affine = null; rmseM = null
         listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
     }
@@ -60,7 +61,7 @@ object FloorState {
      */
     fun loadSample(ctx: Context) {
         val bmp = ctx.assets.open(SAMPLE_ASSET).use { android.graphics.BitmapFactory.decodeStream(it) }
-        image = bmp.asImageBitmap(); imageUri = Uri.parse("file:///android_asset/$SAMPLE_ASSET")
+        image = bmp.asImageBitmap(); imageUri = Uri.parse("file:///android_asset/$SAMPLE_ASSET"); floorId = "demo-f1"   // as the fixtures
         listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
         affine = Affine.scale(SAMPLE_M_PER_PX); rmseM = null
         fun px(xM: Double, yM: Double) = Pt(xM / SAMPLE_M_PER_PX, yM / SAMPLE_M_PER_PX)

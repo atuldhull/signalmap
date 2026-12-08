@@ -29,6 +29,7 @@ import org.signalmap.position.GpsPositionSource
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppGraph.initialize(applicationContext)
         enableEdgeToEdge()
         if (AppGraph.gps == null) AppGraph.gps = GpsPositionSource(applicationContext)
         setContent { SignalMapTheme { App() } }
@@ -123,4 +124,3 @@ private fun RecordingPill(startedAt: Long) {
         }
     }
 }
-
