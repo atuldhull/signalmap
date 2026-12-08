@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://signalmap.local/contracts/session_v1.schema.json",
+  "title": "SignalMap session v1",
+  "description": "One survey session exported by the phone (B's data/ module). All t_ms values are ms since session start on the elapsedRealtime base. Missing radio values are null, never 0. Floor coordinates: metres, origin top-left of the plan image, y downwards (contracts/README.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "session", "floor", "anchors", "positions", "wifi", "cell", "service", "probes"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "app_version", "device", "started_utc", "mode", "protocol", "floor_id", "scan_throttle_disabled", "targets"],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1},
+        "app_version": {"type": "string"},
+        "device": {
+          "type": "object",
+          "required": ["anon_id", "manufacturer", "model", "android"],
+          "properties": {
+            "anon_id": {"type": "string"},
+            "manufacturer": {"type": "string"},
+            "model": {"type": "string"},
+            "android": {"type": "string"}
+          }
+        },
+        "started_utc": {"type": "string", "format": "date-time"},
+        "elapsed_realtime_start_ms": {"type": "integer", "minimum": 0, "description": "Optional. SystemClock.elapsedRealtime() at session start (t_ms = elapsedRealtime - this)."},
+        "mode": {"enum": ["indoor", "outdoor"]},
+        "protocol": {"enum": ["S1", "S2", "S3", "S4"], "description": "S1 stop-and-measure, S2 continuous walk, S3 outdoor, S4 outage confirmation (>= 30 s dwell)"},
+        "floor_id": {"type": ["string", "null"]},
+        "scan_throttle_disabled": {"type": ["boolean", "null"]},
+        "targets": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {"type": "object", "additionalProperties": false, "required": ["kind", "ssid"],
+               "properties": {"kind": {"const": "wifi"}, "ssid": {"type": "string"}}},
+              {"type": "object", "additionalProperties": false, "required": ["kind", "sub_id", "operator"],
+               "properties": {"kind": {"const": "cell"}, "sub_id": {"type": "integer"}, "operator": {"type": ["string", "null"]}}}
+            ]
+          }
+        }
+      }
+    },
+
+    "floor": {
+      "description": "Floor geometry from A's floorplan module. null for outdoor sessions.",
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["floor_id", "image", "w_px", "h_px", "calibration", "accessible_area", "walls", "rooms"],
+          "properties": {
+            "floor_id": {"type": "string"},
+            "image": {"type": "string"},
+            "w_px": {"type": "integer", "minimum": 1},
+            "h_px": {"type": "integer", "minimum": 1},
+            "calibration": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["points", "affine", "rmse_m"],
+              "properties": {
+                "points": {"type": "array", "items": {
+                  "type": "object", "additionalProperties": false, "required": ["px", "py", "x_m", "y_m"],
+                  "properties": {"px": {"type": "number"}, "py": {"type": "number"}, "x_m": {"type": "number"}, "y_m": {"type": "number"}}}},
+                "affine": {"type": "array", "items": {"type": "number"}, "minItems": 6, "maxItems": 6,
+                           "description": "[a, b, c, d, e, f]: x_m = a*px + b*py + c ; y_m = d*px + e*py + f (contracts/README.md)"},
+                "rmse_m": {"type": ["number", "null"]}
+              }
+            },
+            "accessible_area": {"$ref": "#/$defs/polygon"},
+            "walls": {"type": "array", "items": {"$ref": "#/$defs/polyline"}},
+            "rooms": {"type": "array", "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "poly"],
+              "properties": {"id": {"type": "string"}, "poly": {"$ref": "#/$defs/polygon"}}}}
+          }
+        }
+      ]
+    },
+
+    "anchors": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["t_ms", "x_m", "y_m", "kind"],
+      "properties": {"t_ms": {"$ref": "#/$defs/t"}, "x_m": {"type": "number"}, "y_m": {"type": "number"},
+                     "kind": {"enum": ["tap", "dwell_start", "dwell_end"]}}}},
+
+    "positions": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["t_ms", "src", "x_m", "y_m", "lat", "lon", "acc_m", "unc_m"],
+      "properties": {"t_ms": {"$ref": "#/$defs/t"}, "src": {"enum": ["tap", "interp", "gps"]},
+                     "x_m": {"type": ["number", "null"]}, "y_m": {"type": ["number", "null"]},
+                     "lat": {"type": ["number", "null"]}, "lon": {"type": ["number", "null"]},
+                     "acc_m": {"type": ["number", "null"]}, "unc_m": {"type": "number", "minimum": 0}}}},
+
+    "wifi": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["t_ms", "src", "bssid_h", "ssid", "rssi", "freq_mhz", "tx_mbps", "scan_age_ms"],
+      "properties": {"t_ms": {"$ref": "#/$defs/t"}, "src": {"enum": ["connected", "scan"]},
+                     "bssid_h": {"type": ["string", "null"], "description": "HMAC-SHA256(project_key, BSSID), hex"},
+                     "ssid": {"type": ["string", "null"]},
+                     "rssi": {"type": ["integer", "null"]}, "freq_mhz": {"type": ["integer", "null"]},
+                     "tx_mbps": {"type": ["integer", "null"]}, "scan_age_ms": {"type": ["integer", "null"]},
+                     "null_reason": {"$ref": "#/$defs/null_reason"}, "flags": {"$ref": "#/$defs/flags"}}}},
+
+    "cell": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["t_ms", "modem_ts_ms", "sub_id", "mcc_mnc", "operator", "rat", "mode", "serving",
+                   "rsrp", "rsrq", "sinr", "ss_rsrp", "ss_rsrq", "ss_sinr", "pci", "arfcn", "band", "nr_reported", "flags"],
+      "properties": {"t_ms": {"$ref": "#/$defs/t"}, "modem_ts_ms": {"type": ["integer", "null"]},
+                     "sub_id": {"type": "integer"}, "mcc_mnc": {"type": ["string", "null"]}, "operator": {"type": ["string", "null"]},
+                     "rat": {"enum": ["LTE", "NR", "GSM", "WCDMA"]}, "mode": {"enum": ["NR_SA", "NR_NSA", "LTE", "2G"]},
+                     "serving": {"type": "boolean"},
+                     "rsrp": {"type": ["integer", "null"]}, "rsrq": {"type": ["integer", "null"]}, "sinr": {"type": ["integer", "null"]},
+                     "ss_rsrp": {"type": ["integer", "null"]}, "ss_rsrq": {"type": ["integer", "null"]}, "ss_sinr": {"type": ["integer", "null"]},
+                     "pci": {"type": ["integer", "null"]}, "arfcn": {"type": ["integer", "null"]}, "band": {"type": ["string", "null"]},
+                     "nr_reported": {"type": "boolean"},
+                     "null_reason": {"$ref": "#/$defs/null_reason"}, "flags": {"$ref": "#/$defs/flags"}}}},
+
+    "service": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["t_ms", "sub_id", "state"],
+      "properties": {"t_ms": {"$ref": "#/$defs/t"}, "sub_id": {"type": "integer"},
+                     "state": {"enum": ["IN_SERVICE", "OUT_OF_SERVICE", "EMERGENCY_ONLY", "POWER_OFF"]}}}},
+
+    "probes": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false, "required": ["t_ms", "n", "ok", "rtt_med_ms", "jitter_ms"],
+      "properties": {"t_ms": {"$ref": "#/$defs/t"}, "n": {"type": "integer", "minimum": 0}, "ok": {"type": "integer", "minimum": 0},
+                     "rtt_med_ms": {"type": ["number", "null"]}, "jitter_ms": {"type": ["number", "null"]}}}}
+  },
+
+  "$defs": {
+    "t": {"type": "integer", "minimum": 0},
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "polygon": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3},
+    "polyline": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2},
+    "flags": {"type": "array", "items": {"type": "string"}},
+    "null_reason": {"type": ["string", "null"],
+      "description": "Why a metric is null (doc 03 §D.3). NO_SERVICE counts as evidence; the rest count as missing.",
+      "enum": ["NOT_REPORTED", "NOT_SUPPORTED_RAT", "PERMISSION_REDACTED", "STALE", "OUT_OF_RANGE", "NO_SERVICE", null]}
+  }
+}
