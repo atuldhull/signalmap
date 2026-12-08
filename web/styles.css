@@ -1,19 +1,44 @@
+:root {
+  --ink: #14213D; --muted: #5B6B7D; --line: #D7DCE3; --bg: #F5F6F8; --card: #FFFFFF;
+  --teal: #0F766E; --teal-soft: #CDEEE9; --radius: 14px;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px system-ui, sans-serif; color: #1d2733; height: 100vh; display: flex; flex-direction: column; }
-header { display: flex; gap: 16px; align-items: center; padding: 8px 16px; border-bottom: 1px solid #d5dbe3; }
-header h1 { font-size: 18px; margin: 0 12px 0 0; }
-#status { margin-left: auto; color: #5b6b7d; }
+body { margin: 0; color: var(--ink); background: var(--bg); height: 100vh; display: flex; flex-direction: column; font-size: 14px; }
+
+header { display: flex; align-items: center; gap: 24px; padding: 12px 20px; background: var(--ink); color: #fff; }
+.brand { display: flex; align-items: baseline; gap: 10px; }
+.logo { width: 22px; height: 22px; border-radius: 7px; background: var(--teal); align-self: center;
+  box-shadow: inset 0 0 0 5px var(--teal), inset 0 0 0 7px #9FE3D9; }
+h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+.sub { color: #AEB8C8; font-size: 13px; }
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.field { display: flex; align-items: center; gap: 8px; color: #AEB8C8; }
+select { font: inherit; color: var(--ink); background: #fff; border: 0; border-radius: 9px; padding: 6px 10px; min-width: 180px; }
+.toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.toggle span { display: inline-block; padding: 6px 12px; border-radius: 999px; border: 1px solid #3A4A6B; color: #C9D2E0; cursor: pointer; user-select: none; }
+.toggle input:checked + span { background: var(--teal); border-color: var(--teal); color: #fff; }
+.toggle input:focus-visible + span { outline: 2px solid #9FE3D9; outline-offset: 2px; }
+#status { margin-left: auto; color: #AEB8C8; font-size: 12px; }
+
 main { flex: 1; display: flex; min-height: 0; }
-#map { flex: 1; background: #f4f6f8; }
-aside { width: 280px; padding: 12px 16px; border-left: 1px solid #d5dbe3; overflow-y: auto; }
-aside h2 { font-size: 14px; margin: 12px 0 6px; }
+#map { flex: 1; background: #E9ECF0; }
+aside { width: 320px; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 10px; }
 ul { list-style: none; margin: 0; padding: 0; }
-#legend li, #classLegend li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
-.swatch { width: 18px; height: 14px; border: 1px solid #8894a3; flex: none; }
-.note { color: #5b6b7d; font-size: 12px; }
-#zones li { padding: 6px 0; border-bottom: 1px solid #eef1f4; cursor: pointer; }
-#zones li:hover { background: #f4f6f8; }
-.cls { font-weight: 600; }
+#legend li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+.swatch { width: 20px; height: 14px; border-radius: 4px; border: 1px solid rgba(20,33,61,.25); flex: none; }
+.swatch.hatch { background: repeating-linear-gradient(45deg, #E3E6EA 0 3px, #8894A3 3px 5px); }
+.note { color: var(--muted); font-size: 12px; margin: 10px 0 0; line-height: 1.45; }
+.dash { display: inline-block; width: 22px; height: 0; border-top: 2px dashed var(--ink); vertical-align: middle; margin-right: 4px; }
+
+#zones li { padding: 10px 12px; margin: 0 -4px 8px; border-radius: 10px; background: var(--bg); cursor: pointer; line-height: 1.45; }
+#zones li:hover { background: var(--teal-soft); }
+#zones small { color: var(--muted); }
+.cls { font-weight: 650; }
+
 .leaflet-interactive.insufficient { fill: url(#hatch); fill-opacity: 0.7; }
-.swatch.hatch { background: repeating-linear-gradient(45deg, #e3e6ea 0 3px, #8894a3 3px 5px); }
-.zone-label { font-weight: 600; background: #fff; border: 1px solid #1d2733; }
+.leaflet-tooltip { border-radius: 8px; border-color: var(--line); color: var(--ink); font: 12px/1.4 inherit; }
+.zone-label { font-weight: 650; background: #fff; border: 1px solid var(--ink); }
+.leaflet-bar a { color: var(--ink); }

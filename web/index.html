@@ -6,25 +6,33 @@
   <title>SignalMap dashboard</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="styles.css">
+  <meta name="theme-color" content="#14213D">
 </head>
 <body>
   <header>
-    <h1>SignalMap</h1>
-    <label>Target <select id="target"></select></label>
-    <label><input type="checkbox" id="showGrid" checked> Heatmap</label>
-    <label><input type="checkbox" id="showClasses" checked> Problem areas</label>
-    <label><input type="checkbox" id="showPoints" checked> Points</label>
+    <div class="brand"><span class="logo" aria-hidden="true"></span><h1>SignalMap</h1><span class="sub">Coverage dashboard</span></div>
+    <div class="controls">
+      <label class="field">Showing <select id="target"></select></label>
+      <label class="toggle"><input type="checkbox" id="showGrid" checked><span>Heatmap</span></label>
+      <label class="toggle"><input type="checkbox" id="showClasses" checked><span>Problem areas</span></label>
+      <label class="toggle"><input type="checkbox" id="showPoints" checked><span>Readings</span></label>
+    </div>
     <span id="status"></span>
   </header>
   <main>
     <div id="map"></div>
     <aside>
-      <h2 id="legendTitle">Legend</h2>
-      <ul id="legend"></ul>
-      <p class="note">Wi-Fi and cellular use separate scales; never compare their numbers.</p>
-      <p class="note"><b>Dashed outline</b> = problem area (Outage, Weak signal, Poor quality or Slow). Details under Zones.</p>
-      <h2>Zones</h2>
-      <ul id="zones"></ul>
+      <section class="card">
+        <h2 id="legendTitle">Legend</h2>
+        <ul id="legend"></ul>
+        <p class="note" id="legendSource"></p>
+        <p class="note">Wi-Fi and cellular use separate scales; never compare their numbers.</p>
+        <p class="note"><span class="dash"></span> Dashed outline = problem area (outage, weak signal, poor quality or slow).</p>
+      </section>
+      <section class="card">
+        <h2>Zones</h2>
+        <ul id="zones"></ul>
+      </section>
     </aside>
   </main>
   <svg width="0" height="0" style="position:absolute">

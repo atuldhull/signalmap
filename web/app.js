@@ -20,13 +20,13 @@ const getJson = async url => { const r = await fetch(url); if (!r.ok) throw new 
 function bands(target) {
   if (target.startsWith('wifi:')) {
     const p = profile.wifi_rssi;
-    return { title: `Wi-Fi RSSI (${p.source})`, list: [
+    return { title: 'Wi-Fi signal (RSSI)', source: p.source, list: [
       { min: p.excellent, label: `Excellent ≥ ${p.excellent}` }, { min: p.good, label: `Good ${p.good}…${p.excellent}` },
       { min: p.fair, label: `Fair ${p.fair}…${p.good}` }, { min: p.unusable, label: `Poor ${p.unusable}…${p.fair}` },
       { min: -Infinity, label: `Unusable < ${p.unusable}` }].map((b, i) => ({ ...b, color: COLORS[i] })) };
   }
   const p = profile.nr_ss_rsrp;   // same TRAI cut-offs as lte_rsrp
-  return { title: `Cellular RSRP / SS-RSRP (${p.source})`, list: [
+  return { title: 'Mobile signal (RSRP / SS-RSRP)', source: p.source, list: [
     { min: p.excellent, label: `Excellent ≥ ${p.excellent}` }, { min: p.good, label: `Good ${p.good}…${p.excellent}` },
     { min: p.fair, label: `Fair ${p.fair}…${p.good}` }, { min: -Infinity, label: `Limited / No < ${p.fair}` }]
     .map((b, i) => ({ ...b, color: [COLORS[0], COLORS[1], COLORS[3], COLORS[4]][i] })) };
@@ -79,6 +79,7 @@ function render() {
   }).bindTooltip(`${p.v} dBm @ ${(p.t / 1000).toFixed(0)} s`).addTo(layers.points)));
 
   document.getElementById('legendTitle').textContent = b.title;
+  document.getElementById('legendSource').textContent = `Thresholds: ${b.source}`;
   document.getElementById('legend').innerHTML = b.list.map(x => `<li><span class="swatch" style="background:${x.color}"></span>${x.label} dBm</li>`).join('')
     + `<li><span class="swatch hatch"></span>Insufficient data (not visited)</li>`;
   // Problem areas are labelled dashed outlines, so they never compete with the signal colours.
