@@ -56,11 +56,12 @@ def validation_table(entries: list[tuple[str, str, dict]]) -> str:
             if not sch["rows"]:
                 lines += ["Not enough held-out spots for a comparison.", ""]
                 continue
-            lines += ["| Method | RMSE (dB) | 95 % CI | ΔRMSE vs IDW | 95 % CI | Beats IDW | Coverage |",
-                      "|---|---|---|---|---|---|---|"]
+            lines += ["| Method | RMSE (dB) | 95 % CI | ΔRMSE vs IDW | 95 % CI | Beats IDW | Coverage | Within ±1 SD |",
+                      "|---|---|---|---|---|---|---|---|"]
             for r in sch["rows"]:
+                w = f"{r['within_1sd']:.0%} ({'honest' if r['sd_honest'] else 'off target'})" if "within_1sd" in r else "no SD"
                 lines.append(f"| {r['algorithm']} | {r['rmse_db']:.2f} | {_ci(r['ci95'])} | {r['d_rmse_vs_idw']:+.2f} | "
-                             f"{_ci(r['d_ci95'])} | {'yes' if r['beats_idw'] else 'no'} | {r['coverage']:.0%} |")
+                             f"{_ci(r['d_ci95'])} | {'yes' if r['beats_idw'] else 'no'} | {r['coverage']:.0%} | {w} |")
             lines.append("")
     return "\n".join(lines)
 

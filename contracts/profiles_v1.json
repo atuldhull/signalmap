@@ -23,6 +23,6 @@
   "ranges": {"wifi_rssi": [-100, -10], "rsrp": [-156, -31], "rsrq": [-34, 20], "sinr": [-23, 40], "source": "doc 03 §C.4"},
   "position": {"outdoor_reject_acc_m": 15, "max_unc_cells": 2, "source": "doc 04 Part A step 1; §E.2 rule (d)"},
   "smart": {"sd_insufficient_db": 6, "p_weak_min": 0.8, "source": "doc 04 §E.2 rule (e), §E.4"},
-  "validation": {"buffer_m": 4, "block_m": 8, "n_boot": 1000, "seed": 7, "max_folds": 60, "source": "doc 05 §A.4-A.5"},
+  "validation": {"buffer_m": 4, "block_m": 8, "n_boot": 1000, "seed": 7, "max_folds": 60, "within_1sd": [0.60, 0.75], "source": "doc 05 §A.4-A.5; within_1sd = pitch-deck pass band for honest uncertainty"},
   "compare": {"se_mult": 2, "source": "doc 05 §B.3"}
 }

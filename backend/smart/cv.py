@@ -4,6 +4,9 @@ Schemes: buffered leave-one-spot-out (hold out a spot and drop all training spot
 Methods: idw, idw_wall, kriging, gp - each with the same display parameters as the map.
 Metrics on held-out visit-spot medians; 95 % CIs from a spatial block bootstrap (resample blocks, not points).
 Decision rule: a method beats IDW only if the CI of its paired dRMSE (method - idw) lies entirely below 0.
+Baseline: nearest neighbour (the closest training spot's value), so the table shows what interpolation adds.
+Honest uncertainty (methods with an SD): share of held-out spots whose error lies within +-1 SD; a calibrated
+Gaussian SD gives about 68 %, the target band is profile validation.within_1sd.
 Every validation run is logged; reports read the logged record, never hand-typed numbers.
 """
 import uuid
@@ -33,21 +36,33 @@ def _folds(xy, rooms, scheme: str, buffer_m: float, max_folds: int, seed: int):
             yield test, np.flatnonzero(rooms != rid)
 
 
+CV_METHODS = ALGORITHMS + ("nn",)
+
+
+def _nearest(train_xy, z, query_xy):
+    d = np.hypot(query_xy[:, None, 0] - train_xy[None, :, 0], query_xy[:, None, 1] - train_xy[None, :, 1])
+    return z[np.argmin(d, axis=1)]
+
+
 def _predict_all(xy, z, rooms, scheme, buffer_m, max_folds, gpar, walls, seed):
-    preds = {a: np.full(len(z), np.nan) for a in ALGORITHMS}
-    failures = {a: 0 for a in ALGORITHMS}
+    preds = {a: np.full(len(z), np.nan) for a in CV_METHODS}
+    sds = {a: np.full(len(z), np.nan) for a in CV_METHODS}
+    failures = {a: 0 for a in CV_METHODS}
     tested = np.zeros(len(z), dtype=bool)
     for test, train in _folds(xy, rooms, scheme, buffer_m, max_folds, seed):
         tested[test] = True
         if len(train) < 3:
             continue
+        preds["nn"][test] = _nearest(xy[train], z[train], xy[test])
         for a in ALGORITHMS:
             try:
-                mu, _ = predict(a, xy[train], z[train], xy[test], gpar, walls, seed=seed, gp_restarts=0)
+                mu, sd = predict(a, xy[train], z[train], xy[test], gpar, walls, seed=seed, gp_restarts=0)
                 preds[a][test] = mu
+                if sd is not None:
+                    sds[a][test] = sd
             except (NotEnoughData, np.linalg.LinAlgError, ValueError):
                 failures[a] += 1
-    return preds, failures, tested
+    return preds, sds, failures, tested
 
 
 def _block_ids(xy, block_m):
@@ -56,7 +71,7 @@ def _block_ids(xy, block_m):
     return ids.ravel()
 
 
-def _table(z, preds, tested, xy, block_m, n_boot, seed):
+def _table(z, preds, sds, tested, xy, block_m, n_boot, seed, band):
     common = np.all([~np.isnan(p) for p in preds.values()], axis=0) & tested
     rows = []
     if common.sum() < 3:
@@ -84,8 +99,14 @@ def _table(z, preds, tested, xy, block_m, n_boot, seed):
             "d_rmse_vs_idw": round(rmse(e) - rmse(preds["idw"][common] - zc), 2),
             "d_ci95": [round(float(np.percentile(d, 2.5)), 2), round(float(np.percentile(d, 97.5)), 2)],
         })
+        sd = sds[a][common]
+        if np.all(np.isfinite(sd)):
+            w = float(np.mean(np.abs(e) <= sd))
+            rows[-1]["within_1sd"] = round(w, 3)
+            rows[-1]["sd_honest"] = band[0] <= w <= band[1]
     for r in rows:
         r["beats_idw"] = r["algorithm"] != "idw" and r["d_ci95"][1] < 0
+        r["worse_than_idw"] = r["algorithm"] != "idw" and r["d_ci95"][0] > 0
     return rows, int(common.sum())
 
 
@@ -99,6 +120,7 @@ def validate(sessions: list[dict], target: str, metric: str, profile: dict | Non
     block_m = v["block_m"] if block_m is None else block_m
     n_boot = v["n_boot"] if n_boot is None else n_boot
     seed = v["seed"] if seed is None else seed
+    band = tuple(v.get("within_1sd", (0.60, 0.75)))
     P = prepare(sessions, target, metric, profile)
     valued = [s for s in P["spots"] if s.values]
     xy = np.array([[s.x, s.y] for s in valued], dtype=float).reshape(-1, 2)
@@ -111,8 +133,8 @@ def validate(sessions: list[dict], target: str, metric: str, profile: dict | Non
         schemes.append(("leave_room_out", "leave_room_out"))
     results = []
     for key, label in schemes:
-        preds, failures, tested = _predict_all(xy, z, rooms, key, buffer_m, max_folds, P["grid"], P["floor"].walls, seed)
-        rows, n_common = _table(z, preds, tested, xy, block_m, n_boot, seed)
+        preds, sds, failures, tested = _predict_all(xy, z, rooms, key, buffer_m, max_folds, P["grid"], P["floor"].walls, seed)
+        rows, n_common = _table(z, preds, sds, tested, xy, block_m, n_boot, seed, band)
         results.append({"scheme": label, "n_spots": int(len(z)), "n_tested": int(tested.sum()), "n_common": n_common,
                         "fold_failures": failures, "rows": rows})
 
@@ -128,10 +150,14 @@ def validate(sessions: list[dict], target: str, metric: str, profile: dict | Non
                     "Not enough held-out spots for a comparison; keep IDW.")
         if default == "idw_wall":
             decision += " Wall-penalised IDW beats plain IDW (CI excludes 0)."
+    for r in main:
+        if "within_1sd" in r:
+            decision += (f" {r['algorithm']} uncertainty: {r['within_1sd']:.0%} of held-out spots within +-1 SD "
+                         f"({'honest' if r['sd_honest'] else 'not calibrated'}; target {band[0]:.0%}-{band[1]:.0%}).")
 
     vid = f"val-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
     return {"validation_id": vid, "target": target, "metric": metric, "session_ids": P["session_ids"],
-            "params": {"buffer_m": buffer_m, "block_m": block_m, "n_boot": n_boot, "seed": seed, "max_folds": max_folds, "grid": P["grid"],
+            "params": {"within_1sd": list(band), "buffer_m": buffer_m, "block_m": block_m, "n_boot": n_boot, "seed": seed, "max_folds": max_folds, "grid": P["grid"],
                        "profile_version": profile["version"]},
             "code_version": code_version(), "created_utc": datetime.now(timezone.utc).isoformat(),
             "noise_floor_db": round(float(np.median(within)), 2) if within else None,

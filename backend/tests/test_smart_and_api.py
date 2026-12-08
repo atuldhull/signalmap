@@ -17,7 +17,7 @@ def test_spatial_cv_table_and_decision_rule(mock_sessions):
     sc = v["schemes"][0]
     assert sc["scheme"].startswith("buffered_LOO") and sc["n_tested"] == 15
     algos = {r["algorithm"]: r for r in sc["rows"]}
-    assert set(algos) == {"idw", "idw_wall", "kriging", "gp"}
+    assert set(algos) == {"idw", "idw_wall", "kriging", "gp", "nn"}   # nn: baseline, never adopted
     for r in sc["rows"]:
         assert r["ci95"][0] <= r["rmse_db"] <= r["ci95"][1]
         assert r["beats_idw"] == (r["algorithm"] != "idw" and r["d_ci95"][1] < 0)

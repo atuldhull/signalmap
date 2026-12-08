@@ -114,10 +114,11 @@ def validation_lines(val: dict | None) -> list[str]:
            f"Within-spot noise floor (median SD): {val['noise_floor_db']} dB - no interpolator can beat this.", ""]
     for sc in val["schemes"]:
         out.append(f"Scheme: {sc['scheme']} ({sc['n_common']} held-out spots predicted by every method)")
-        out.append("| method    | RMSE dB | 95% CI         | MAE  | bias  | dRMSE vs IDW [95% CI]   | beats IDW |")
+        out.append("| method    | RMSE dB | 95% CI         | MAE  | bias  | dRMSE vs IDW [95% CI]   | beats IDW | within 1 SD |")
         for r in sc["rows"]:
+            w = f"{r['within_1sd']:.0%}" if "within_1sd" in r else "-"
             out.append(f"| {r['algorithm']:<9} | {r['rmse_db']:>7} | {str(r['ci95']):<14} | {r['mae_db']:>4} | {r['bias_db']:>5} "
-                       f"| {r['d_rmse_vs_idw']:>5} {str(r['d_ci95']):<17} | {'yes' if r['beats_idw'] else 'no':<9} |")
+                       f"| {r['d_rmse_vs_idw']:>5} {str(r['d_ci95']):<17} | {'yes' if r['beats_idw'] else 'no':<9} | {w:>11} |")
         out.append("")
     out.append("Decision rule: adopt kriging/GP only if its dRMSE CI versus IDW excludes 0. " + val["decision"])
     return out
