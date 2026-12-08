@@ -1,6 +1,7 @@
 // 3D view of the floor as a cut-away house: walls at room height, the signal heatmap painted on the floor.
 // "Signal terrain" mode raises a smooth surface whose height is the signal strength (weak areas are low
-// ground) and turns the walls to glass. Unvisited squares get no surface: no data, no verdict.
+// ground); "Blocks" mode raises one column per 2 m square instead. Both turn the walls to glass.
+// Unvisited squares get no surface and no column: no data, no verdict.
 // Coordinates: three.js x = floor x (m), z = floor y (m, downwards on the plan), y = up.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/three/OrbitControls.js';
@@ -59,6 +60,8 @@ export function createTerrain(el) {
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let group = null, mode = 'house', floorMesh = null, heatMesh = null, heatTex = null, rampTex = null;
   let surface = null, skirt = null, nodes = null, grid = null, wallMat = null, walls = [], labels = [];
+  let columns = null, cols = [], rampBytes = null;
+  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), col = new THREE.Color();
   let hoverCb = null, clickCb = null, home = null, fly = null, markXY = null, walkAt = null, tNow = null;
   let cutY = null, last = 0, down = null;
 
@@ -141,8 +144,45 @@ export function createTerrain(el) {
     }
   }
 
-  /** Current terrain height (m) at the floor point [x, y]; 0 in house mode or off the surface. */
+  // ---- blocks: one column per visited square, coloured from the same ramp as the floor ----
+  function buildColumns({ g, nx, ny, visited, t }, sample) {
+    cols = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (visited[j * nx + i] !== 1) continue;
+      const n = sample((i + 0.5) * g, (j + 0.5) * g);   // exact value at the square's centre
+      if (!Number.isFinite(n)) continue;
+      cols.push({ i, j, cx: (i + 0.5) * g, cz: (j + 0.5) * g, n: Math.min(0.999, Math.max(0, n)), full: Math.max(0.03, n) * MAX_H, t: t[j * nx + i], cur: 0, target: 0 });
+    }
+    columns = new THREE.InstancedMesh(new THREE.BoxGeometry(g * 0.9, 1, g * 0.9), new THREE.MeshStandardMaterial({ roughness: 0.55 }), Math.max(cols.length, 1));
+    columns.count = cols.length;
+    columns.castShadow = columns.receiveShadow = true;
+    colourColumns();
+    group.add(columns);
+  }
+  function colourColumns() {
+    if (!columns || !rampBytes) return;
+    const N = rampBytes.length / 4;
+    cols.forEach((c, k) => {
+      const o = Math.floor(c.n * N) * 4;
+      col.setRGB(rampBytes[o] / 255, rampBytes[o + 1] / 255, rampBytes[o + 2] / 255, THREE.SRGBColorSpace);
+      columns.setColorAt(k, col);
+    });
+    if (columns.instanceColor) columns.instanceColor.needsUpdate = true;
+  }
+  function writeColumns() {
+    cols.forEach((c, k) => {
+      const h = Math.max(0.001, c.cur);
+      p3.set(c.cx, h / 2, c.cz); sc.set(1, h, 1);
+      columns.setMatrixAt(k, m4.compose(p3, q4, sc));
+    });
+    columns.instanceMatrix.needsUpdate = true;
+    columns.computeBoundingSphere();
+  }
+  const colAt = (x, y) => grid && cols.find(c => c.i === Math.floor(x / grid.g) && c.j === Math.floor(y / grid.g));
+
+  /** Current height (m) of the terrain or block at the floor point [x, y]; 0 in house mode or off the data. */
   function heightAt(x, y) {
+    if (mode === 'blocks') return colAt(x, y)?.cur ?? 0;
     if (!nodes || !grid) return 0;
     const I = Math.round((x / grid.g) * S), J = Math.round((y / grid.g) * S);
     if (I < 0 || J < 0 || I >= nodes.NX || J >= nodes.NY) return 0;
@@ -151,13 +191,13 @@ export function createTerrain(el) {
   }
 
   function setTargets() {
-    if (!nodes) return;
-    for (let n = 0; n < nodes.full.length; n++)
+    if (nodes) for (let n = 0; n < nodes.full.length; n++)
       nodes.target[n] = mode === 'terrain' && (tNow == null || nodes.t[n] <= tNow) ? nodes.full[n] : 0;
+    cols.forEach(c => { c.target = mode === 'blocks' && (tNow == null || c.t <= tNow) ? c.full : 0; });
   }
 
   function applyMode() {
-    const glass = mode === 'terrain';
+    const glass = mode !== 'house';
     if (wallMat) {
       wallMat.transparent = glass; wallMat.opacity = glass ? 0.28 : 1; wallMat.depthWrite = !glass; wallMat.needsUpdate = true;
       walls.forEach(w => { w.castShadow = !glass; });
@@ -240,7 +280,9 @@ export function createTerrain(el) {
     rampTex.magFilter = rampTex.minFilter = THREE.NearestFilter;
     rampTex.colorSpace = THREE.SRGBColorSpace;
     rampTex.needsUpdate = true;
+    rampBytes = new Uint8Array(o.ramp);
     buildSurface(o.grid, o.sample);
+    buildColumns(o.grid, o.sample);
     scene.add(group);
 
     const d = Math.max(w, h);
@@ -258,17 +300,21 @@ export function createTerrain(el) {
     markXY = null; marker.visible = false; walkAt = null; tNow = null; walker.visible = false;
     size();
     applyMode();
-    if (reduceMotion) { nodes.cur.set(nodes.target); writeHeights(); }
+    if (reduceMotion) { nodes.cur.set(nodes.target); writeHeights(); cols.forEach(c => { c.cur = c.target; }); }
+    writeColumns();
   }
 
-  /** 'house' (heatmap on the floor, solid walls) or 'terrain' (signal as height, glass walls). */
-  function setMode(m) { mode = m === 'terrain' ? 'terrain' : 'house'; applyMode(); }
+  /** 'house' (heatmap on the floor, solid walls), 'terrain' (smooth signal surface) or 'blocks' (a column per square). */
+  function setMode(m) { mode = ['terrain', 'blocks'].includes(m) ? m : 'house'; applyMode(); }
 
   /** Repaint the floor heatmap (and the terrain colours) after a cut-off, highlight or replay change. */
   function setHeat(canvas, ramp) {
     if (!heatTex) return;
     heatTex.image = canvas; heatTex.needsUpdate = true;
-    if (ramp && rampTex && ramp.length === rampTex.image.data.length) { rampTex.image.data.set(ramp); rampTex.needsUpdate = true; }
+    if (ramp && rampTex && ramp.length === rampTex.image.data.length) {
+      rampTex.image.data.set(ramp); rampTex.needsUpdate = true;
+      rampBytes = new Uint8Array(ramp); colourColumns();
+    }
   }
 
   /** Raise the glass cut-off plane to a 0..1 height on the signal scale (terrain mode), or hide it with null. */
@@ -276,7 +322,7 @@ export function createTerrain(el) {
     if (h01 == null) { cutY = null; water.visible = false; return; }
     if (!water.visible) water.position.y = 0;      // rises from the floor
     cutY = h01 * MAX_H;
-    water.visible = mode === 'terrain';
+    water.visible = mode !== 'house';
   }
 
   /** Replay: only ground reached by time t stands; the walker is at [x, y] with its reading's colour. null = whole walk. */
@@ -307,6 +353,10 @@ export function createTerrain(el) {
     const r = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
+    if (mode === 'blocks' && cols.length) {
+      const h = ray.intersectObject(columns)[0];
+      if (h && h.instanceId != null) { const c = cols[h.instanceId]; return [c.cx, c.cz]; }
+    }
     const hit = (mode === 'terrain' && surface.visible && ray.intersectObject(surface)[0]) || ray.intersectObject(floorMesh)[0];
     return hit ? [hit.point.x, hit.point.z] : null;
   }
@@ -332,6 +382,16 @@ export function createTerrain(el) {
       }
       if (moved) writeHeights();
       surface.visible = skirt.visible = top > 0.01;
+    }
+    if (columns) {
+      let moved = false, top = 0;
+      for (const c of cols) {
+        const dv = c.target - c.cur;
+        if (dv) { c.cur = Math.abs(dv) < 0.004 ? c.target : c.cur + dv * k; moved = true; }
+        if (c.cur > top) top = c.cur;
+      }
+      if (moved) writeColumns();
+      columns.visible = top > 0.01;
     }
     if (cutY != null) water.position.y += (cutY - water.position.y) * k;
     if (markXY && grid) {

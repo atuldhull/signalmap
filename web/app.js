@@ -473,7 +473,7 @@ function showTerrain(res) {
 }
 function setShape(s) {
   shape3d = s;
-  $('mHouse').setAttribute('aria-pressed', String(s === 'house')); $('mTerrain').setAttribute('aria-pressed', String(s === 'terrain'));
+  [['mHouse', 'house'], ['mTerrain', 'terrain'], ['mBlocks', 'blocks']].forEach(([id, v]) => $(id).setAttribute('aria-pressed', String(s === v)));
   if (terrain) { terrain.setMode(s); terrain.setCut(cut == null ? null : heightOf(cut, curBands())); }
 }
 
@@ -533,6 +533,7 @@ $('v2d').onclick = () => setThreeD(false);
 $('v3d').onclick = () => setThreeD(true);
 $('mHouse').onclick = () => setShape('house');
 $('mTerrain').onclick = () => setShape('terrain');
+$('mBlocks').onclick = () => setShape('blocks');
 $('track').addEventListener('pointermove', e => {   // hover (not drag): highlight the band under the pointer
   if ($('track').onpointermove || !results.length) return;
   const r = $('track').getBoundingClientRect(), b = curBands();
