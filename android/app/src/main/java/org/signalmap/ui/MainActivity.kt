@@ -71,7 +71,7 @@ private fun App() {
                 !granted -> PermissionScreen { granted = true }
                 tab == 0 -> Column {
                     SignalMeter(AppGraph.surveying)
-                    if (Live.wifi == null && Live.cells.isEmpty() && !Sim.enabled) NoReadingsHint()
+                    if (Live.wifi == null && Live.cells.isEmpty() && !Sim.enabled && !AppGraph.surveying) NoReadingsHint()
                     FloorPlanScreen(
                         surveying = AppGraph.surveying && !AppGraph.outdoor,
                         onToggleSurvey = { if (!AppGraph.surveying) AppGraph.startSurvey() else if (!AppGraph.outdoor) AppGraph.stopSurvey() },
@@ -96,9 +96,9 @@ private fun App() {
 @Composable
 private fun NoReadingsHint() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("No signal readings yet. Trying the app on an emulator?", Modifier.weight(1f),
+        Text("Readings start when you start a walk.", Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = { Sim.enabled = true }) { Text("Use simulated readings") }
+        TextButton(onClick = { Sim.enabled = true }) { Text("Try simulated readings") }
     }
 }
 

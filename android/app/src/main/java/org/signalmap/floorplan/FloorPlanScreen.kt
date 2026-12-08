@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.signalmap.collect.SurveyRuntime
 
 private val TAP_COLOR = Color(0xFF1B1F3B)
 private val PENDING_COLOR = Color(0xFFD7191C)
@@ -126,6 +127,17 @@ fun FloorPlanScreen(
         if (size != IntSize.Zero) view = PlanView.fit(img.width.toDouble(), img.height.toDouble(), size.width.toDouble(), size.height.toDouble())
     }
     LaunchedEffect(image, size) { if (view == null) fitView() }
+    // After Finish, B's service saves the walk and uploads it if a laptop is set: say how that went.
+    LaunchedEffect(walked) {
+        if (!walked) return@LaunchedEffect
+        val before = SurveyRuntime.lastExport
+        message = "Saving the walk…"
+        repeat(40) {
+            delay(500)
+            SurveyRuntime.lastExport?.takeIf { it !== before }?.let { message = "Walk saved. ${it.message}"; return@LaunchedEffect }
+        }
+        message = ""
+    }
     LaunchedEffect(dwellLeft) {
         if (dwellLeft > 0) {
             delay(1000); dwellLeft--
