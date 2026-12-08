@@ -1,16 +1,93 @@
 // 3D view of the floor as a cut-away house: walls at room height, the signal heatmap painted on the floor.
 // "Signal terrain" mode raises a smooth surface whose height is the signal strength (weak areas are low
-// ground); "Blocks" mode raises one column per 2 m square instead. Both turn the walls to glass.
+// ground); "Blocks" mode raises one column per 2 m square instead, cut where a wall crosses it.
+// Signal heights stay below the walls, so the rooms always read. Walls come from the floor's drawn walls;
+// a floor without drawn walls gets them traced from the dark lines of its plan image.
 // Unvisited squares get no surface and no column: no data, no verdict.
 // Coordinates: three.js x = floor x (m), z = floor y (m, downwards on the plan), y = up.
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/three/OrbitControls.js';
 
-const MAX_H = 7;                 // terrain height for the strongest signal on the scale
-const WALL_H = 2.6, WALL_T = 0.16, OUTER_T = 0.3;
+const MAX_H = 2.8;               // signal height for the strongest signal on the scale (under the walls)
+const WALL_H = 3.0, WALL_T = 0.16, OUTER_T = 0.3;
 const S = 4;                     // terrain mesh subdivisions per analysis square
 const FLY_MS = 800, PULSE_MS = 1400;
+const LR = 0.1;                  // layout raster: metres per cell for traced walls and for cutting blocks
 const INK = 0x1b1f3b, MINT = 0x7fd3c7, TEAL = 0x0f766e, WALL = 0xf6f4f0;
+
+// ---- layout raster: which LR-sized cells of the floor are wall (or outside the building) ----
+const cellSize = (w, h) => Math.max(LR, Math.sqrt((w * h) / 2e6));   // at most ~2 M cells
+
+/** Wall cells of the plan image: its dark lines, without specks under 1 m (text, door arcs, symbols). */
+function traceWalls(img, w, h) {
+  const r = cellSize(w, h), mw = Math.ceil(w / r), mh = Math.ceil(h / r);
+  const cv = document.createElement('canvas');
+  cv.width = mw * 2; cv.height = mh * 2;                      // trace at half a cell so thin lines survive
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  let px;
+  try { px = ctx.getImageData(0, 0, cv.width, cv.height).data; } catch { return null; }   // a cross-origin plan
+  const m = new Uint8Array(mw * mh);
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+    const o = (y * cv.width + x) * 4;
+    if (0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2] < 160) m[(y >> 1) * mw + (x >> 1)] = 1;
+  }
+  const seen = new Uint8Array(mw * mh), stack = [], minCells = 1 / r;
+  for (let s = 0; s < m.length; s++) {
+    if (!m[s] || seen[s]) continue;
+    const blob = []; stack.push(s); seen[s] = 1;
+    let x0 = mw, x1 = 0, y0 = mh, y1 = 0;
+    while (stack.length) {
+      const c = stack.pop(), cx = c % mw, cy = (c - cx) / mw;
+      blob.push(c); x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+      for (const n of [cx > 0 && c - 1, cx < mw - 1 && c + 1, cy > 0 && c - mw, cy < mh - 1 && c + mw])
+        if (n !== false && m[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+    }
+    if (Math.max(x1 - x0, y1 - y0) + 1 < minCells) blob.forEach(c => { m[c] = 0; });
+  }
+  return { r, mw, mh, m };
+}
+
+/** Cells blocked for signal blocks: wall segments [[a, b, thickness]], traced walls, and outside the outline. */
+function blockedCells(w, h, segs, outline, traced) {
+  const r = traced?.r ?? cellSize(w, h), mw = Math.ceil(w / r), mh = Math.ceil(h / r);
+  const m = traced ? Uint8Array.from(traced.m) : new Uint8Array(mw * mh);
+  for (const [a, b, t] of segs) {
+    const rad = t / 2 + r / 2, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+    const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - rad) / r)), i1 = Math.min(mw - 1, Math.floor((Math.max(a[0], b[0]) + rad) / r));
+    const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - rad) / r)), j1 = Math.min(mh - 1, Math.floor((Math.max(a[1], b[1]) + rad) / r));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = (i + 0.5) * r - a[0], py = (j + 0.5) * r - a[1], u = Math.min(1, Math.max(0, (px * dx + py * dy) / L2));
+      if (Math.hypot(px - u * dx, py - u * dy) <= rad) m[j * mw + i] = 1;
+    }
+  }
+  if (Array.isArray(outline) && outline.length >= 3) for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++)
+    if (!inside((i + 0.5) * r, (j + 0.5) * r, outline)) m[j * mw + i] = 1;
+  return { r, mw, mh, m };
+}
+function inside(x, y, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** Cover the cells where ok(i, j) holds, inside [i0, i1) × [j0, j1), with few rectangles [i, j, iEnd, jEnd]. */
+function rects(ok, i0, j0, i1, j1) {
+  const W = i1 - i0, used = new Uint8Array(Math.max(0, W * (j1 - j0))), out = [];
+  const free = (i, j) => ok(i, j) && !used[(j - j0) * W + (i - i0)];
+  for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+    if (!free(i, j)) continue;
+    let ie = i + 1; while (ie < i1 && free(ie, j)) ie++;
+    let je = j + 1; while (je < j1 && (() => { for (let k = i; k < ie; k++) if (!free(k, je)) return false; return true; })()) je++;
+    for (let b = j; b < je; b++) for (let k = i; k < ie; k++) used[(b - j0) * W + (k - i0)] = 1;
+    out.push([i, j, ie, je]);
+  }
+  return out;
+}
 
 export function createTerrain(el) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -59,8 +136,8 @@ export function createTerrain(el) {
   const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), v3 = new THREE.Vector3();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let group = null, mode = 'house', floorMesh = null, heatMesh = null, heatTex = null, rampTex = null;
-  let surface = null, skirt = null, nodes = null, grid = null, wallMat = null, walls = [], labels = [];
-  let columns = null, cols = [], rampBytes = null;
+  let surface = null, skirt = null, nodes = null, grid = null, wallMat = null, labels = [];
+  let columns = null, cols = [], pieces = [], rampBytes = null;
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), col = new THREE.Color();
   let hoverCb = null, clickCb = null, home = null, fly = null, markXY = null, walkAt = null, tNow = null;
   let cutY = null, last = 0, down = null;
@@ -130,13 +207,19 @@ export function createTerrain(el) {
     [surface, skirt].forEach(m => { m.castShadow = m.receiveShadow = true; m.visible = false; group.add(m); });
     const n = full.length;
     nodes = { full: Float32Array.from(full), t: Float32Array.from(reach), cur: new Float32Array(n), target: new Float32Array(n),
-      ref: Int32Array.from(sRef), idx, NX, NY };
+      ref: Int32Array.from(sRef), idx, NX, NY, tris: index, skirtTris: sIndex };
   }
 
   function writeHeights() {
     const p = surface.geometry.attributes.position, q = skirt.geometry.attributes.position;
     for (let n = 0; n < nodes.cur.length; n++) p.array[n * 3 + 1] = nodes.cur[n];
     for (let k = 0; k < nodes.ref.length; k++) if (nodes.ref[k] >= 0) q.array[k * 3 + 1] = nodes.cur[nodes.ref[k]];
+    // Drop faces that have sunk to the floor: they would flicker against it and show ground not yet walked.
+    const up = v => nodes.cur[v] > 0.02, T = nodes.tris, K = nodes.skirtTris, top = k => nodes.ref[k] >= 0 ? nodes.ref[k] : -1;
+    const keep = [], keepS = [];
+    for (let i = 0; i < T.length; i += 3) if (up(T[i]) || up(T[i + 1]) || up(T[i + 2])) keep.push(T[i], T[i + 1], T[i + 2]);
+    for (let i = 0; i < K.length; i += 6) { const a = top(K[i]), b = top(K[i + 2]); if ((a >= 0 && up(a)) || (b >= 0 && up(b))) keepS.push(...K.slice(i, i + 6)); }
+    surface.geometry.setIndex(keep); skirt.geometry.setIndex(keepS);
     for (const m of [surface, skirt]) {
       m.geometry.attributes.position.needsUpdate = true;
       m.geometry.computeVertexNormals();
@@ -145,34 +228,47 @@ export function createTerrain(el) {
   }
 
   // ---- blocks: one column per visited square, coloured from the same ramp as the floor ----
-  function buildColumns({ g, nx, ny, visited, t }, sample) {
-    cols = [];
+  // A square a wall crosses becomes several pieces that stop at the wall (cut on the layout raster).
+  function buildColumns({ g, nx, ny, visited, t }, sample, M) {
+    if (columns) { group.remove(columns); columns.geometry.dispose(); columns.material.dispose(); }
+    cols = []; pieces = [];
+    const inset = g * 0.05;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       if (visited[j * nx + i] !== 1) continue;
       const n = sample((i + 0.5) * g, (j + 0.5) * g);   // exact value at the square's centre
       if (!Number.isFinite(n)) continue;
-      cols.push({ i, j, cx: (i + 0.5) * g, cz: (j + 0.5) * g, n: Math.min(0.999, Math.max(0, n)), full: Math.max(0.03, n) * MAX_H, t: t[j * nx + i], cur: 0, target: 0 });
+      const k = cols.length;
+      cols.push({ i, j, cx: (i + 0.5) * g, cz: (j + 0.5) * g, n: Math.min(0.999, Math.max(0, n)), full: Math.max(0.05, n) * MAX_H, t: t[j * nx + i], cur: 0, target: 0 });
+      const x0 = i * g + inset, z0 = j * g + inset, x1 = (i + 1) * g - inset, z1 = (j + 1) * g - inset;
+      if (!M) { pieces.push({ c: k, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, sx: x1 - x0, sz: z1 - z0 }); continue; }
+      const r = M.r, ok = (a, b) => a < M.mw && b < M.mh && !M.m[b * M.mw + a];
+      rects(ok, Math.round(x0 / r), Math.round(z0 / r), Math.round(x1 / r), Math.round(z1 / r)).forEach(([a, b, ae, be]) => {
+        if ((ae - a) * r < 0.15 || (be - b) * r < 0.15) return;   // slivers beside a wall read as noise
+        pieces.push({ c: k, cx: ((a + ae) / 2) * r, cz: ((b + be) / 2) * r, sx: (ae - a) * r, sz: (be - b) * r });
+      });
     }
-    columns = new THREE.InstancedMesh(new THREE.BoxGeometry(g * 0.9, 1, g * 0.9), new THREE.MeshStandardMaterial({ roughness: 0.55 }), Math.max(cols.length, 1));
-    columns.count = cols.length;
+    columns = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.55 }), Math.max(pieces.length, 1));
+    columns.count = pieces.length;
     columns.castShadow = columns.receiveShadow = true;
     colourColumns();
     group.add(columns);
+    writeColumns();
   }
   function colourColumns() {
     if (!columns || !rampBytes) return;
     const N = rampBytes.length / 4;
-    cols.forEach((c, k) => {
-      const o = Math.floor(c.n * N) * 4;
+    pieces.forEach((p, k) => {
+      const o = Math.floor(cols[p.c].n * N) * 4;
       col.setRGB(rampBytes[o] / 255, rampBytes[o + 1] / 255, rampBytes[o + 2] / 255, THREE.SRGBColorSpace);
       columns.setColorAt(k, col);
     });
     if (columns.instanceColor) columns.instanceColor.needsUpdate = true;
   }
   function writeColumns() {
-    cols.forEach((c, k) => {
-      const h = Math.max(0.001, c.cur);
-      p3.set(c.cx, h / 2, c.cz); sc.set(1, h, 1);
+    pieces.forEach((p, k) => {
+      const h = cols[p.c].cur;
+      p3.set(p.cx, h / 2, p.cz);
+      if (h > 0.02) sc.set(p.sx, h, p.sz); else sc.set(0, 0, 0);   // sunk blocks vanish instead of flickering on the floor
       columns.setMatrixAt(k, m4.compose(p3, q4, sc));
     });
     columns.instanceMatrix.needsUpdate = true;
@@ -197,12 +293,7 @@ export function createTerrain(el) {
   }
 
   function applyMode() {
-    const glass = mode !== 'house';
-    if (wallMat) {
-      wallMat.transparent = glass; wallMat.opacity = glass ? 0.28 : 1; wallMat.depthWrite = !glass; wallMat.needsUpdate = true;
-      walls.forEach(w => { w.castShadow = !glass; });
-    }
-    water.visible = glass && cutY != null;
+    water.visible = mode !== 'house' && cutY != null;
     setTargets();
   }
 
@@ -216,7 +307,7 @@ export function createTerrain(el) {
   function show(o) {
     if (group) { scene.remove(group); dispose(group); }
     labels.forEach(l => l.el.remove());
-    labels = []; walls = [];
+    labels = [];
     group = new THREE.Group();
     hoverCb = o.hoverCb; clickCb = o.clickCb; grid = o.grid;
     const { w, h } = o;
@@ -227,7 +318,7 @@ export function createTerrain(el) {
     slab.castShadow = slab.receiveShadow = true;
     const table = new THREE.Mesh(new THREE.PlaneGeometry(w * 4, h * 4), new THREE.ShadowMaterial({ opacity: 0.16 }));
     table.rotation.x = -Math.PI / 2; table.position.set(w / 2, -0.31, h / 2); table.receiveShadow = true;
-    const tex = new THREE.TextureLoader().load(o.imageUrl);
+    const tex = new THREE.TextureLoader().load(o.imageUrl, t => { if (mine === group) planLoaded(t.image); });
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
@@ -244,14 +335,15 @@ export function createTerrain(el) {
     // walls at room height, with dark tops like a cut-away model
     wallMat = new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.85 });
     const capMat = new THREE.MeshStandardMaterial({ color: INK, roughness: 0.6 });
-    const segs = [];
+    let segs = [];
     (o.walls || []).forEach(line => Array.isArray(line) && line.forEach((p, i) => { if (i) segs.push([line[i - 1], p, WALL_T]); }));
-    const ol = Array.isArray(o.outline) ? o.outline : [];
-    ol.forEach((p, i) => segs.push([p, ol[(i + 1) % ol.length], OUTER_T]));
+    const ol = Array.isArray(o.outline) && o.outline.length >= 3 ? o.outline : null;
+    const drawn = segs.length;
+    (ol || []).forEach((p, i) => segs.push([p, ol[(i + 1) % ol.length], OUTER_T]));
+    segs = segs.filter(([a, b]) => Array.isArray(a) && Array.isArray(b) && [a[0], a[1], b[0], b[1]].every(Number.isFinite)
+      && Math.hypot(b[0] - a[0], b[1] - a[1]) >= 0.05);
     segs.forEach(([a, b, t]) => {
-      if (!Array.isArray(a) || !Array.isArray(b) || ![a[0], a[1], b[0], b[1]].every(Number.isFinite)) return;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (len < 0.05) return;
       const wall = new THREE.Mesh(new THREE.BoxGeometry(len + t, WALL_H, t), wallMat);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(len + t + 0.01, 0.05, t + 0.01), capMat);
       cap.position.y = WALL_H / 2 + 0.025;
@@ -259,8 +351,29 @@ export function createTerrain(el) {
       wall.position.set((a[0] + b[0]) / 2, WALL_H / 2, (a[1] + b[1]) / 2);
       wall.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
       wall.castShadow = wall.receiveShadow = true;
-      group.add(wall); walls.push(wall);
+      group.add(wall);
     });
+    // No drawn walls: trace them from the plan once it has loaded, then cut the blocks again.
+    const mine = group;
+    function planLoaded(img) {
+      if (drawn) return;
+      const traced = traceWalls(img, w, h);
+      if (!traced) return;
+      const rs = rects((i, j) => traced.m[j * traced.mw + i] === 1, 0, 0, traced.mw, traced.mh), r = traced.r;
+      const body = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMat, Math.max(rs.length, 1));
+      const top = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), capMat, Math.max(rs.length, 1));
+      body.count = top.count = rs.length;
+      rs.forEach(([a, b, ae, be], k) => {
+        const cx = ((a + ae) / 2) * r, cz = ((b + be) / 2) * r, sx = (ae - a) * r, sz = (be - b) * r;
+        body.setMatrixAt(k, m4.compose(p3.set(cx, WALL_H / 2, cz), q4, sc.set(sx, WALL_H, sz)));
+        top.setMatrixAt(k, m4.compose(p3.set(cx, WALL_H + 0.025, cz), q4, sc.set(sx + 0.01, 0.05, sz + 0.01)));
+      });
+      body.castShadow = body.receiveShadow = true;
+      group.add(body, top);
+      buildColumns(o.grid, o.sample, blockedCells(w, h, segs, ol, traced));
+      setTargets();
+      if (reduceMotion) { cols.forEach(c => { c.cur = c.target; }); writeColumns(); }
+    }
 
     // problem zones: dashed outline on the floor, label floating over it
     (o.zones || []).forEach(z => {
@@ -282,7 +395,7 @@ export function createTerrain(el) {
     rampTex.needsUpdate = true;
     rampBytes = new Uint8Array(o.ramp);
     buildSurface(o.grid, o.sample);
-    buildColumns(o.grid, o.sample);
+    buildColumns(o.grid, o.sample, blockedCells(w, h, segs, ol, null));
     scene.add(group);
 
     const d = Math.max(w, h);
@@ -355,7 +468,7 @@ export function createTerrain(el) {
     ray.setFromCamera(pointer, camera);
     if (mode === 'blocks' && cols.length) {
       const h = ray.intersectObject(columns)[0];
-      if (h && h.instanceId != null) { const c = cols[h.instanceId]; return [c.cx, c.cz]; }
+      if (h && h.instanceId != null) { const c = cols[pieces[h.instanceId].c]; return [c.cx, c.cz]; }
     }
     const hit = (mode === 'terrain' && surface.visible && ray.intersectObject(surface)[0]) || ray.intersectObject(floorMesh)[0];
     return hit ? [hit.point.x, hit.point.z] : null;
