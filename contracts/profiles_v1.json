@@ -4,7 +4,25 @@
   "lte_rsrp":   {"excellent": -85, "good": -100, "fair": -110, "source": "TRAI Reg. 13 of 2026"},
   "nr_ss_rsrp": {"excellent": -85, "good": -100, "fair": -110, "source": "TRAI Reg. 13 of 2026"},
   "lte_rsrq_poor": -15, "sinr_poor": 0,
-  "perf": {"rtt_med_ms": 150, "loss_pct": 2},
-  "evidence": {"min_spots": 3, "wilson_lb": 0.5, "outage_min_sessions": 2, "outage_dwell_s": 30, "at_risk_fraction": 0.25},
-  "grid": {"indoor_m": 2, "outdoor_m": 20, "idw_p": 2, "idw_k": 8, "idw_R_indoor_m": 6, "wall_gamma": 0.3}
+  "perf": {"rtt_med_ms": 150, "loss_pct": 2, "down_mbps": 2, "min_spots": 2, "min_runs": 2},
+  "evidence": {"min_spots": 3, "wilson_lb": 0.5, "outage_min_sessions": 2, "outage_dwell_s": 30, "at_risk_fraction": 0.25,
+               "wilson_z": 1.96, "confidence_high_lb": 0.7, "borderline_db": 3},
+  "grid": {"indoor_m": 2, "outdoor_m": 20, "idw_p": 2, "idw_k": 8, "idw_R_indoor_m": 6, "wall_gamma": 0.3, "idw_R_outdoor_m": 60},
+
+  "proposed_additions": {
+    "status": "Proposed by B (needs A + C agreement). Additive only: no existing value above is changed. WEAK = below 'fair'.",
+    "keys": ["perf.down_mbps", "perf.min_spots", "perf.min_runs", "evidence.wilson_z", "evidence.confidence_high_lb",
+             "evidence.borderline_db", "grid.idw_R_outdoor_m", "wifi_quality", "severity_db", "visit_spot", "staleness_ms",
+             "ranges", "position", "smart", "validation", "compare"]
+  },
+  "wifi_quality": {"cochannel_rssi_dbm": -82, "cochannel_min_aps": 3, "tx_link_fraction_max": 0.25, "only_if_rssi_at_least": -67,
+                   "source": "doc 04 §E.2 (inferred; no Wi-Fi SNR on Android)"},
+  "severity_db": {"moderate": 5, "severe": 10, "source": "doc 04 §E.3"},
+  "visit_spot": {"radius_m": 1.0, "window_s": 10, "source": "doc 10 v2"},
+  "staleness_ms": {"cell": 10000, "scan": 15000, "position_join": 1000, "source": "doc 03 §C.3; doc 05 §C.3"},
+  "ranges": {"wifi_rssi": [-100, -10], "rsrp": [-156, -31], "rsrq": [-34, 20], "sinr": [-23, 40], "source": "doc 03 §C.4"},
+  "position": {"outdoor_reject_acc_m": 15, "max_unc_cells": 2, "source": "doc 04 Part A step 1; §E.2 rule (d)"},
+  "smart": {"sd_insufficient_db": 6, "p_weak_min": 0.8, "source": "doc 04 §E.2 rule (e), §E.4"},
+  "validation": {"buffer_m": 4, "block_m": 8, "n_boot": 1000, "seed": 7, "max_folds": 60, "source": "doc 05 §A.4-A.5"},
+  "compare": {"se_mult": 2, "source": "doc 05 §B.3"}
 }

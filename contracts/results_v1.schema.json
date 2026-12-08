@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://signalmap.local/contracts/results_v1.schema.json",
+  "title": "SignalMap analysis results v1",
+  "description": "Produced by B's backend (and on-device engine), consumed by A's phone preview and web dashboard. One run = one floor + one network target + one metric.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "floor_id", "target", "metric", "profile_version", "algorithm", "cell_m", "cells", "zones", "validation"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "run_id": {"type": "string"},
+    "floor_id": {"type": ["string", "null"]},
+    "target": {"type": "string", "pattern": "^(wifi|cell):.+$", "description": "e.g. wifi:Hostel-Net, cell:Jio"},
+    "metric": {"enum": ["wifi_rssi", "lte_rsrp", "nr_ss_rsrp"], "description": "Selects the colour scale; Wi-Fi and cellular never share one"},
+    "profile_version": {"type": "string"},
+    "algorithm": {"enum": ["idw", "idw_wall", "kriging", "gp"]},
+    "cell_m": {"type": "number", "exclusiveMinimum": 0},
+    "session_ids": {"type": "array", "items": {"type": "string"}},
+    "origin": {"type": "object", "additionalProperties": false, "required": ["lat", "lon"],
+               "properties": {"lat": {"type": "number"}, "lon": {"type": "number"}},
+               "description": "PROPOSED (needs A + C sign-off). Outdoor runs only: cells[].x / y are metres east / north of this WGS-84 point (local equirectangular projection)."},
+
+    "cells": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["x", "y", "value", "sd", "n_spots", "n_sessions", "class", "severity", "confidence", "reason"],
+      "properties": {
+        "x": {"type": "number", "description": "top-left corner of the cell, floor metres (contracts/README.md)"}, "y": {"type": "number"},
+        "value": {"type": ["number", "null"]}, "sd": {"type": ["number", "null"]},
+        "p_weak": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "n_spots": {"type": "integer", "minimum": 0}, "n_sessions": {"type": "integer", "minimum": 0},
+        "class": {"$ref": "#/$defs/cls"}, "severity": {"$ref": "#/$defs/severity"},
+        "confidence": {"$ref": "#/$defs/confidence"}, "reason": {"type": "string"}}}},
+
+    "zones": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "class", "polygon", "n_spots", "n_samples", "n_sessions", "period", "severity", "confidence", "reason"],
+      "properties": {
+        "id": {"type": "string"}, "class": {"$ref": "#/$defs/cls"},
+        "polygon": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3},
+        "n_spots": {"type": "integer", "minimum": 0}, "n_samples": {"type": "integer", "minimum": 0},
+        "n_sessions": {"type": "integer", "minimum": 0},
+        "period": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2},
+        "severity": {"$ref": "#/$defs/severity"}, "confidence": {"$ref": "#/$defs/confidence"},
+        "reason": {"type": "string", "minLength": 1}}}},
+
+    "validation": {
+      "type": "object", "additionalProperties": false, "required": ["scheme", "rmse_db", "ci95"],
+      "properties": {
+        "scheme": {"type": ["string", "null"]},
+        "rmse_db": {"type": ["number", "null"]},
+        "ci95": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}]}}}
+  },
+  "$defs": {
+    "cls": {"enum": ["OUTAGE", "WEAK", "POOR_QUALITY", "PERF_SUSPECT", "INSUFFICIENT", "OK"]},
+    "severity": {"enum": ["minor", "moderate", "severe", null]},
+    "confidence": {"enum": ["HIGH", "MEDIUM", "LOW", null]}
+  }
+}
