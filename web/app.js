@@ -134,6 +134,32 @@ function interp(G, x, y, own) {
   }
   return n > 0 ? s / n : NaN;
 }
+// ---------- trust: how directly each point was measured (pitch deck slide 5) ----------
+// Display rule, tunable: solid within 1.5 m of a reading, fading as an estimate out to 5 m, faint beyond.
+const TRUST = { measuredM: 1.5, estimatedM: 5, step: 0.5, faint: 0.18 };
+function trustGrid(res) {
+  if (res._trust) return res._trust;
+  const pts = sessions.flatMap(s => readings(s, res.target)).filter(Boolean), st = TRUST.step;
+  const nx = Math.max(1, Math.ceil(floorGeo.wM / st)), ny = Math.max(1, Math.ceil(floorGeo.hM / st)), dist = new Float32Array(nx * ny).fill(Infinity);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = (i + 0.5) * st, y = (j + 0.5) * st;
+    let m = Infinity;
+    for (const p of pts) { const q = (p.x - x) ** 2 + (p.y - y) ** 2; if (q < m) m = q; }
+    dist[j * nx + i] = Math.sqrt(m);
+  }
+  return (res._trust = { nx, ny, dist });
+}
+/** Metres from (x, y) to the nearest reading of this map's target. */
+function distToReading(res, x, y) {
+  const T = trustGrid(res), i = Math.max(0, Math.min(T.nx - 1, Math.floor(x / TRUST.step))), j = Math.max(0, Math.min(T.ny - 1, Math.floor(y / TRUST.step)));
+  return T.dist[j * T.nx + i];
+}
+function trustAlpha(m) {
+  if (m <= TRUST.measuredM) return 1;
+  if (m >= TRUST.estimatedM) return TRUST.faint;
+  return 1 - (1 - TRUST.faint) * (m - TRUST.measuredM) / (TRUST.estimatedM - TRUST.measuredM);
+}
+
 /** The heatmap as a canvas in floor metres (origin top-left). until = only squares reached by then (replay). */
 function heatCanvas(res, { until = Infinity } = {}) {
   const G = valueGrid(res), b = bands(res.target), R = ramp(b, { cut, only: hiBand });
@@ -149,7 +175,7 @@ function heatCanvas(res, { until = Infinity } = {}) {
     const val = interp(G, x, y, true);
     if (Number.isNaN(val)) continue;
     const qi = Math.max(0, Math.min(RAMP_N - 1, Math.floor(((val - b.lo) / span) * RAMP_N))), q = qi * 4, o = (py * W + px) * 4;
-    d[o] = R[q]; d[o + 1] = R[q + 1]; d[o + 2] = R[q + 2]; d[o + 3] = R[q + 3];
+    d[o] = R[q]; d[o + 1] = R[q + 1]; d[o + 2] = R[q + 2]; d[o + 3] = R[q + 3] * trustAlpha(distToReading(res, x, y));
     pxBand[py * W + px] = bandOf[qi];
   }
   // contour lines: one pixel wherever the band changes between neighbours (a threshold crossing)
@@ -344,11 +370,16 @@ function readSpot(xy) {
     return `<div class="reading"><span class="who">${esc(nameOf(r.target))}</span>
       <span class="big ${v == null ? 'none' : ''}">${v == null ? 'Not visited' : `${Math.round(v)}<small>dBm</small>`}</span>
       ${band ? `<span class="lvl"><i style="background:${band.color}"></i>${band.name}</span>` : '<span></span>'}
-      <span class="why">${c ? (PROBLEM[c.class] ? `<b>${PROBLEM[c.class]}.</b> ` : '') + (c.n_spots ? `${esc(c.reason)}. Based on ${esc(c.n_spots)} reading spot${c.n_spots > 1 ? 's' : ''}.` : 'No reading within 6 m, so no verdict here.') : ''}</span></div>`;
+      <span class="why">${c && v != null ? trustLine(r, c) : ''}${c ? (PROBLEM[c.class] ? `<b>${PROBLEM[c.class]}.</b> ` : '') + (c.n_spots ? `${esc(c.reason)}. Based on ${esc(c.n_spots)} reading spot${c.n_spots > 1 ? 's' : ''}.` : 'No reading within 6 m, so no verdict here.') : ''}</span></div>`;
   }).join('') + (rs.length === 2 && cells[0]?.value != null && cells[1]?.value != null ? deltaLine(rs, cells) : '')
     + (pinned ? `<p class="pinned">Pinned at ${pinned[0].toFixed(1)}, ${pinned[1].toFixed(1)} m. Click again or press Esc to let go.</p>` : '');
   setNeedle('needle', cells[0]?.value != null ? Math.round(cells[0].value) : null, b, rs.length === 2 ? nameOf(rs[0].target) : '');
   setNeedle('needle2', rs.length === 2 && cells[1]?.value != null ? Math.round(cells[1].value) : null, b, rs.length === 2 ? nameOf(rs[1].target) : '');
+}
+function trustLine(r, c) {
+  const g = r.cell_m, m = distToReading(r, c.x + g / 2, c.y + g / 2);
+  return m <= TRUST.measuredM ? '<b>Measured here.</b> '
+    : `<b>${m <= TRUST.estimatedM ? 'Estimated' : 'Rough estimate'}:</b> nearest reading ${m.toFixed(1)} m away. `;
 }
 function deltaLine(rs, cells) {
   const d = Math.round(cells[0].value - cells[1].value);
@@ -365,6 +396,30 @@ function clickAt(xy) {
 }
 
 // ---------- coverage + zones ----------
+// Likely cause and the next step for each zone class (pitch deck slides 4 and 6). Wi-Fi and mobile get their own advice.
+const INSIGHT = {
+  WEAK: { wifi: ['Likely coverage limitation', 'Move the router, or add a mesh node closer to this area, then walk the same spots again to confirm the fix.'],
+          cell: ['Weak mobile coverage indoors', 'Walls and floors block the tower here. Compare the other SIM in this spot, use Wi-Fi calling, or take calls near a window.'] },
+  OUTAGE: { wifi: ['No Wi-Fi here', 'This area is out of the router\'s reach: add an access point or a mesh node that covers it.'],
+            cell: ['No mobile service here', 'Use Wi-Fi calling in this area, and share this map with the operator as evidence.'] },
+  POOR_QUALITY: { wifi: ['Likely interference', 'The signal is strong but the channel is crowded: move the router to a quieter channel (1, 6 or 11) or to 5 GHz, then re-survey.'],
+                  cell: ['Poor signal quality', 'The signal arrives but with interference: compare the other SIM here before calling it a coverage gap.'] },
+  PERF_SUSPECT: { wifi: ['Signal fine, connection slow', 'Moving closer will not help: the Wi-Fi network itself is slow here (busy channel or an overloaded router). Check what else is using it.'],
+                  cell: ['Signal fine, data slow', 'Likely congestion on the operator\'s side: test again at a quieter hour before calling it a coverage gap.'] },
+};
+const insight = (z, target) => (INSIGHT[z.class] || {})[target.startsWith('wifi:') ? 'wifi' : 'cell'] || [PROBLEM[z.class] || z.class, 'Walk this area again to collect more evidence.'];
+/** One bad reading is noise: show how far the evidence has climbed (thresholds from profiles_v1.json evidence). */
+function evidenceHtml(z) {
+  const ev = profile.evidence, spots = z.n_spots ?? 0, runs = z.n_sessions ?? 0;
+  const steps = [
+    [spots > 0, `Observed: ${spots} spot${spots === 1 ? '' : 's'}`],
+    [spots >= ev.min_spots, `Spatially consistent: ${ev.min_spots}+ spots`],
+    [runs >= ev.outage_min_sessions, runs >= ev.outage_min_sessions ? `Repeated on ${runs} walks` : `Repeated: walk it again (${runs} of ${ev.outage_min_sessions})`],
+  ];
+  const conf = String(z.confidence || 'LOW').toUpperCase();
+  return `<div class="evidence">${steps.map(([ok, t]) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${esc(t)}</span>`).join('')}
+    <span class="conf">${['LOW', 'MEDIUM', 'HIGH'].map(c => `<i class="${c === conf ? 'on' : ''}">${c[0] + c.slice(1).toLowerCase()}</i>`).join('')}</span></div>`;
+}
 function coverageHtml(res) {
   const b = bands(res.target), area = res.cell_m ** 2, seen = res.cells.filter(c => c.value != null);
   const n = b.list.map(x => seen.filter(c => bandFor(c.value, b) === x).length);
@@ -383,8 +438,9 @@ function renderSide() {
   $('zones').innerHTML = '';
   rs.forEach((r, i) => r.zones.forEach(z => {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="z-title">${esc(z.id)} ${esc(PROBLEM[z.class] || z.class)}</span>${rs.length === 2 ? `<span class="z-tag">${esc(nameOf(r.target))}</span>` : ''}
-      <p>${esc(z.reason)}.</p><p>Evidence: ${esc(z.n_spots ?? '?')} spots. Severity ${esc(z.severity ?? 'not rated')}, confidence ${esc(String(z.confidence ?? 'not rated').toLowerCase())}.</p>`;
+    const [cause, next] = insight(z, r.target);
+    li.innerHTML = `<span class="z-title">${esc(z.id)} ${esc(cause)}</span>${rs.length === 2 ? `<span class="z-tag">${esc(nameOf(r.target))}</span>` : ''}
+      <p>${esc(z.reason)}.</p>${evidenceHtml(z)}<p class="next"><b>Next:</b> ${esc(next)}</p>`;
     li.tabIndex = 0;
     li.onclick = () => {
       if (!threeD) return views[i].map.fitBounds(z.polygon.map(([x, y]) => ll(x, y)), { maxZoom: 2, padding: [40, 40] });

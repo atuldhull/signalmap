@@ -197,3 +197,11 @@ body.three .shape { display: flex; }
 #terrain { position: relative; overflow: hidden; }
 .zone3d { position: absolute; left: 0; top: 0; pointer-events: none; background: #fff; border: 1.5px solid var(--ink); border-radius: 6px;
   font-weight: 600; font-size: 13px; padding: 2px 8px; white-space: nowrap; box-shadow: 0 2px 8px rgba(27,31,59,.18); }
+
+/* zone insight: evidence meter and next step */
+#zones .evidence { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+#zones .evidence .ok { color: var(--ink); }
+#zones .evidence .conf { margin-left: auto; display: inline-flex; gap: 3px; }
+#zones .evidence .conf i { font-style: normal; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--rule); font-size: 12px; }
+#zones .evidence .conf i.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+#zones p.next { color: var(--teal); font-weight: 500; }
