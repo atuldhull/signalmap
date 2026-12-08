@@ -40,7 +40,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppGraph.initialize(applicationContext)
-        enableEdgeToEdge()
+        // the app is always dark: light status-bar icons whatever the system setting
+        enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if (AppGraph.gps == null) AppGraph.gps = GpsPositionSource(applicationContext)
         setContent { SignalMapTheme { App() } }
     }

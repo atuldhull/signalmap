@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dark window and launch splash, so the app never flashes white before Compose draws (matches ui/Theme.kt). -->
+    <style name="Theme.SignalMap" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:colorBackground">@color/night</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/night</item>
+    </style>
+</resources>

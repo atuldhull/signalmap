@@ -97,8 +97,8 @@ fun SignalMeter(surveying: Boolean) {
 private fun RadioPill(o: ChipInfo, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick, shape = RoundedCornerShape(10.dp),
-        color = if (selected) Ink else MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+        color = if (selected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (selected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(o.level?.color ?: Color(0xFFB8BEC6), CircleShape))
@@ -119,6 +119,7 @@ fun Ribbon(b: Bands, value: Int?) {
     val edges = listOfNotNull(range.start, b.unusable?.toFloat(), b.fair.toFloat(), b.good.toFloat(), b.excellent.toFloat(), range.endInclusive)
     val colors = if (b.unusable != null) listOf(Level.BAD, Level.POOR, Level.FAIR, Level.GOOD, Level.EXCELLENT)
                  else listOf(Level.LIMITED, Level.FAIR, Level.GOOD, Level.EXCELLENT)
+    val needle = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.fillMaxWidth().height(22.dp)) {
         val barTop = 5.dp.toPx(); val barH = size.height - 10.dp.toPx()
         edges.zipWithNext().forEachIndexed { i, (a, z) ->
@@ -127,7 +128,7 @@ fun Ribbon(b: Bands, value: Int?) {
         }
         if (value != null) {
             val x = frac * size.width
-            drawRoundRect(Ink, Offset(x - 2.dp.toPx(), 0f), Size(4.dp.toPx(), size.height), CornerRadius(2.dp.toPx()))
+            drawRoundRect(needle, Offset(x - 2.dp.toPx(), 0f), Size(4.dp.toPx(), size.height), CornerRadius(2.dp.toPx()))
         }
     }
 }
