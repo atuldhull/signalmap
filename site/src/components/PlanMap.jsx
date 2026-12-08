@@ -26,7 +26,10 @@ export default function PlanMap({ walk, res, cut = null, only = null, until = In
     const heat = L.layerGroup().addTo(map), zones = L.layerGroup().addTo(map), pts = L.layerGroup().addTo(map), top = L.layerGroup().addTo(map);
     const fit = () => { map.invalidateSize(); map.fitBounds(bounds, { padding: [16, 16] }); };
     fit();
-    const ro = new ResizeObserver(() => { map.invalidateSize(); m.current?.refit?.(); });
+    let touched = false;   // once the user pans or zooms, a resize keeps their view
+    el.current.addEventListener('pointerdown', () => { touched = true; }, { once: true });
+    el.current.addEventListener('wheel', () => { touched = true; }, { once: true, passive: true });
+    const ro = new ResizeObserver(() => { map.invalidateSize(); if (m.current?.refit) m.current.refit(); else if (!touched) fit(); });
     ro.observe(el.current);
     const toM = e => geo.toM(e.latlng.lng, -e.latlng.lat);
     const inside = ([x, y]) => x >= 0 && y >= 0 && x <= geo.wM && y <= geo.hM;

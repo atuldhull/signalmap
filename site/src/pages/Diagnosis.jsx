@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PlanMap from '../components/PlanMap.jsx';
 import { Empty, Evidence } from '../components/ui.jsx';
-import { getJson, insight, nameOf, PROBLEM, zoneStats } from '../lib/signal.js';
+import { getJson, insight, nameOf, PROBLEM, zoneStats, sentence } from '../lib/signal.js';
 import { useStore } from '../lib/store.jsx';
 
 const STATUS = { improved: ['Better', '#62e3b5'], deteriorated: ['Worse', '#d7191c'], unchanged: ['No real change', '#5b6488'], not_comparable: ['Not comparable', 'transparent'] };
@@ -14,13 +14,17 @@ function BeforeAfter() {
   const [runs, setRuns] = useState(null), [a, setA] = useState(''), [b, setB] = useState(''), [out, setOut] = useState(null), [err, setErr] = useState(null);
   useEffect(() => { if (online) getJson('/runs').then(setRuns).catch(e => setErr(e.message)); }, [online]);
   const ra = runs?.find(r => r.run_id === a);
-  const okB = r => ra && r.run_id !== a && r.metric === ra.metric && r.floor_id === ra.floor_id;
+  const okB = r => ra && r.run_id !== a && r.target === ra.target && r.metric === ra.metric && r.floor_id === ra.floor_id;
   const compare = async () => {
     setErr(null); setOut(null);
     try { setOut(await getJson('/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ run_a: a, run_b: b }) })); }
     catch (e) { setErr(e.message); }
   };
-  const label = r => `${r.target.slice(5)}, ${r.run_id.slice(0, 28)}`;
+  const label = r => {   // run ids are run-YYYYMMDD-HHMMSS-xxxxxx in UTC
+    const m = /^run-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(r.run_id);
+    const when = m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : r.run_id;
+    return `${nameOf(r.target)}, analysed ${when}`;
+  };
   if (online === false) return <Empty title="Before and after needs the laptop server">Start the server, analyse a walk before and after a change, and compare them here.</Empty>;
   const xs = out?.cells || [], g = out?.cell_m || 2;
   const W = xs.length ? Math.max(...xs.map(c => c.x)) + g : 0, H = xs.length ? Math.max(...xs.map(c => c.y)) + g : 0;
@@ -39,7 +43,8 @@ function BeforeAfter() {
       </div>
       {ra && runs && !runs.some(okB) && <p className="muted small">No other run of {ra.target.slice(5)} on this floor yet. Walk the same floor again after the change and analyse it.</p>}
       {err && <div className="banner bad">{err}</div>}
-      {out && (
+      {out && !(xs.some(c => c.status !== 'not_comparable')) && <p className="muted">These two runs share no walked squares, so nothing can be compared. Walk the same route after the change.</p>}
+      {out && xs.some(c => c.status !== 'not_comparable') && (
         <div className="ba-result">
           <dl className="facts">
             <div><dt>Better</dt><dd className="num" style={{ color: STATUS.improved[1] }}>{m2('improved')} m²</dd></div>
@@ -83,7 +88,7 @@ export default function Diagnosis() {
                 <div><dt>Area</dt><dd className="num">{s.areaM2} m²</dd></div>
                 <div><dt>Spots</dt><dd className="num">{z.n_spots ?? 0}</dd></div>
               </dl>
-              <p className="small muted">{z.reason}.</p>
+              <p className="small muted">{sentence(z.reason)}</p>
               <Evidence z={z} />
               <p className="next"><b>Next step.</b> {why[1]}</p>
             </div>

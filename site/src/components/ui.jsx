@@ -58,7 +58,7 @@ export function Scale({ target, cut, onCut, needle = [], onBand, compact = false
             onPointerEnter={() => onBand?.(s.name)} onPointerLeave={() => onBand?.(null)} title={`${s.name}: ${s.from === b.lo ? 'below' : 'from'} ${s.from === b.lo ? s.to : s.from} dBm`} />
         ))}
         {cut != null && <div className="cut" style={{ left: `${pct(cut, b)}%` }}><span>below {cut}</span></div>}
-        {needle.filter(n => n.v != null).map((n, i) => <div key={i} className="needle" style={{ left: `${pct(n.v, b)}%` }}><span>{n.label ? `${n.label} ` : ''}{Math.round(n.v)}</span></div>)}
+        {needle.filter(n => n.v != null).map((n, i) => <div key={i} className={`needle ${i ? 'low' : ''}`} style={{ left: `${pct(n.v, b)}%` }}><span>{n.label ? `${n.label} ` : ''}{Math.round(n.v)}</span></div>)}
       </div>
       <div className="ticks">
         {segs.slice(1).map(s => <span key={s.name} className="tick" style={{ left: `${pct(s.from, b)}%` }}>{s.from}</span>)}

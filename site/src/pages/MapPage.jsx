@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import PlanMap from '../components/PlanMap.jsx';
 import { Evidence, ReplayBar, Scale, TargetPicker, useReplay } from '../components/ui.jsx';
-import { bandFor, bands, cellAt, minus, coverage, insight, kindOf, nameOf, PROBLEM, readings, trustLabel, valueGrid, walkerAt } from '../lib/signal.js';
+import { bandFor, bands, cellAt, minus, coverage, insight, kindOf, nameOf, PROBLEM, readings, trustLabel, valueGrid, walkerAt, sentence } from '../lib/signal.js';
 import { useResult, useStore } from '../lib/store.jsx';
 
 function Reading({ walk, res, c }) {
@@ -15,7 +15,7 @@ function Reading({ walk, res, c }) {
       {band && <span className="lvl"><i style={{ background: band.color }} />{band.name}</span>}
       {tr && <span className={`trust ${tr.kind}`}>{tr.text}</span>}
       <p className="why">{c ? (PROBLEM[c.class] ? <b>{PROBLEM[c.class]}. </b> : null) : null}
-        {c ? (c.n_spots ? `${c.reason}. Based on ${c.n_spots} reading spot${c.n_spots > 1 ? 's' : ''}.` : 'No reading within 6 m, so no verdict here.') : ''}</p>
+        {c ? (c.n_spots ? `${sentence(c.reason)} Based on ${c.n_spots} reading spot${c.n_spots > 1 ? 's' : ''}.` : 'No reading within 6 m, so no verdict here.') : ''}</p>
     </div>
   );
 }
@@ -106,7 +106,7 @@ export default function MapPage() {
                     <button className="zone-btn" onClick={() => setFitZone(z.polygon.slice())}>
                       <span className="z">{z.id}</span><span className="z-title">{cause}</span>{res2 && <span className="tag">{rr.target.slice(5)}</span>}
                     </button>
-                    <p className="small">{z.reason}.</p>
+                    <p className="small">{sentence(z.reason)}</p>
                     <Evidence z={z} />
                     <p className="next"><b>Next:</b> {next}</p>
                   </li>

@@ -326,4 +326,6 @@ export function walkerAt(sess, t) {
 }
 /** A number with a real minus sign, for display. */
 export const minus = v => String(v).replace('-', '−');
+/** End a backend reason with exactly one full stop. */
+export const sentence = t => `${String(t ?? '').trim().replace(/[.\s]+$/, '')}.`;
 export const mmss = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
