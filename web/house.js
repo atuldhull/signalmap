@@ -84,6 +84,8 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa4b2, 1.35));
+const fill = new THREE.AmbientLight(0xffffff, 0);   // indoors (first person) the walls face away from the sun: lift them
+scene.add(fill);
 const sun = new THREE.DirectionalLight(0xffffff, 2.0);
 sun.position.set(-6, 30, 26); sun.target.position.set(W / 2, 0, D / 2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
@@ -110,7 +112,7 @@ const heat = [canvas(), canvas()];   // what is shown: all of it, or only where 
 const heatTex = heat.map(c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
 const ground = shade(new THREE.Mesh(new THREE.BoxGeometry(W, 0.3, D), slabMat));
 ground.position.set(W / 2, -0.15, D / 2);
-const g0 = shade(new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: heatTex[0], roughness: 1 })));
+const g0 = shade(new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: heatTex[0], toneMapped: false })));
 g0.rotation.x = -Math.PI / 2; g0.position.set(W / 2, 0.002, D / 2);
 floors[0].add(ground, g0);
 const plate = new THREE.Shape([[0, 0], [W, 0], [W, -D], [0, -D]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -119,7 +121,7 @@ const slab1 = shade(new THREE.Mesh(new THREE.ExtrudeGeometry(plate, { depth: SLA
 slab1.rotation.x = -Math.PI / 2; slab1.position.y = -SLAB;
 const topGeo = new THREE.ShapeGeometry(plate), uv = topGeo.attributes.uv, pos = topGeo.attributes.position;
 for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / W, 1 + pos.getY(i) / D);
-const g1 = shade(new THREE.Mesh(topGeo, new THREE.MeshStandardMaterial({ map: heatTex[1], roughness: 1 })));
+const g1 = shade(new THREE.Mesh(topGeo, new THREE.MeshBasicMaterial({ map: heatTex[1], toneMapped: false })));
 g1.rotation.x = -Math.PI / 2; g1.position.y = 0.002;
 floors[1].add(slab1, g1);
 
@@ -188,7 +190,7 @@ function stamp([x, z, level]) {
 function showMap() {
   heat.forEach((c, level) => {
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#e8e4dc'; ctx.fillRect(0, 0, c.width, c.height);   // not measured yet: plain grey
     if (!mapping) ctx.drawImage(full[level], 0, 0);
     heatTex[level].needsUpdate = true;
   });
@@ -239,14 +241,14 @@ const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.146), new THREE.Me
 screen.position.z = 0.0047; phone.add(screen);
 const skin = new THREE.MeshStandardMaterial({ color: 0xc68a63, roughness: 0.7 });
 const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.07, 0.028), skin); palm.position.set(0.004, -0.085, -0.016);
-const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 4, 8), skin); thumb.position.set(0.04, -0.045, 0.006); thumb.rotation.z = 0.5;
-const fingers = [0, 1, 2].map(i => { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.03, 4, 8), skin); f.position.set(-0.043, -0.03 - i * 0.022, -0.002); f.rotation.z = Math.PI / 2; return f; });
+const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 4, 8), skin); thumb.position.set(0.045, -0.078, 0.006); thumb.rotation.z = 0.7;
+const fingers = [0, 1, 2].map(i => { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.03, 4, 8), skin); f.position.set(-0.05, -0.045 - i * 0.02, -0.002); f.rotation.z = Math.PI / 2; return f; });
 const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.2, 16), new THREE.MeshStandardMaterial({ color: TEAL, roughness: 0.8 }));
 sleeve.position.set(0.01, -0.2, -0.05); sleeve.rotation.x = 0.9;
 phone.add(palm, thumb, ...fingers, sleeve);
-phone.rotation.set(0.3, -0.18, 0.05);
+phone.rotation.set(0.12, -0.14, 0.03);
 rig.add(phone);
-rig.position.set(0.15, -0.16, -0.38);
+rig.position.set(0.12, -0.12, -0.27);
 camera.add(rig);
 scene.add(camera);
 let shownOnPhone = '';
@@ -268,12 +270,13 @@ function drawPhone(v, b, where) {
     c.fillStyle = i < rank + (list.length === 4 ? 1 : 0) ? (dark ? '#ffffff' : '#1b1f3b') : (dark ? 'rgba(255,255,255,.2)' : 'rgba(27,31,59,.18)');
     c.fillRect(Wd - 110 + i * 22, 120 - (i + 1) * 18, 14, (i + 1) * 18);
   }
-  c.fillStyle = '#1b1f3b'; c.font = '600 24px Barlow, sans-serif'; c.fillText(where, 22, 380);
-  c.fillStyle = '#4b5170'; c.font = '400 22px Barlow, sans-serif';
-  c.fillText(mapping ? `Mapping · ${Math.round(walkedM)} m walked` : `${Math.round(walkedM)} m walked`, 22, 420);
-  c.fillStyle = '#f3f5f7'; c.fillRect(22, 450, Wd - 44, 120);
-  c.fillStyle = '#7d8399'; c.font = '400 20px Barlow, sans-serif';
-  c.fillText(['Excellent', 'Good'].includes(b.name) ? 'Good place for calls and video.' : b.name === 'Fair' ? 'Usable, may slow down.' : 'Weak here: calls may drop.', 34, 520);
+  c.fillStyle = '#1b1f3b'; c.font = '600 30px Barlow, sans-serif'; c.fillText(where.replace(' floor', ''), 22, 384);
+  c.fillStyle = '#4b5170'; c.font = '500 26px Barlow, sans-serif';
+  c.fillText(mapping ? `Mapping · ${Math.round(walkedM)} m walked` : `${Math.round(walkedM)} m walked`, 22, 428);
+  c.fillStyle = '#eef1f4'; c.fillRect(22, 462, Wd - 44, 126);
+  c.fillStyle = '#1b1f3b'; c.font = '500 27px Barlow, sans-serif';
+  const say = ['Excellent', 'Good'].includes(b.name) ? ['Good for calls', 'and video.'] : b.name === 'Fair' ? ['Usable, may', 'slow down.'] : ['Weak here:', 'calls may drop.'];
+  say.forEach((t, i) => c.fillText(t, 38, 512 + i * 38));
   phoneTex.needsUpdate = true;
 }
 
@@ -309,7 +312,7 @@ function setView(first) {
   fp = first;
   $('vOver').setAttribute('aria-pressed', String(!fp)); $('vFp').setAttribute('aria-pressed', String(fp));
   document.body.classList.toggle('fp', fp);
-  orbit.enabled = !fp; walker.visible = !fp; rig.visible = fp;
+  orbit.enabled = !fp; walker.visible = !fp; rig.visible = fp; fill.intensity = fp ? 0.6 : 0;
   if (!fp) { camera.position.set(W / 2 - 8, 26, D + 20); orbit.target.set(W / 2, 1.5, D / 2); }
   camera.fov = fp ? 72 : 45; camera.updateProjectionMatrix();
   $('floorsSeg').style.visibility = fp ? 'hidden' : '';
