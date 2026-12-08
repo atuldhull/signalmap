@@ -102,9 +102,12 @@ def check(session: dict, profile: dict | None = None) -> list[tuple[str, str, st
             nr = sum(r["ss_rsrp"] is not None for r in rows)
             lte = sum(r["rsrp"] is not None for r in rows)
             op = rows[0]["operator"] or f"SIM {sub}"
-            out.append((f"cell {op}", "OK" if nr or lte else "CHECK",
+            # an LTE-mode row should carry LTE RSRP; SS-RSRP alone there means the reader mixed up the cells
+            mixed = sum(r["mode"] == "LTE" and r["rsrp"] is None and r["ss_rsrp"] is not None for r in rows)
+            out.append((f"cell {op}", "OK" if (nr or lte) and not mixed else "CHECK",
                         f"{len(rows)} serving rows, modes {dict(modes)}, NR SS-RSRP on {nr}, LTE RSRP on {lte}"
-                        + (", NR not reported (phone limitation)" if not nr and any(m.startswith("NR") for m in modes) else "")))
+                        + (", NR not reported (phone limitation)" if not nr and any(m.startswith("NR") for m in modes) else "")
+                        + (f", {mixed} LTE-mode rows carry only SS-RSRP: check the cell reader" if mixed else "")))
     else:
         out.append(("cell", "CHECK", "no serving-cell rows: phone-state permission granted? SIMs active?"))
 
