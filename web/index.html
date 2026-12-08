@@ -13,6 +13,8 @@
     <div class="brand"><span class="logo" aria-hidden="true"></span><h1>SignalMap</h1><span class="sub">Coverage dashboard</span></div>
     <div class="controls">
       <label class="field">Showing <select id="target"></select></label>
+      <label class="toggle" id="compareWrap"><input type="checkbox" id="compare"><span>Compare</span></label>
+      <label class="field vs">vs <select id="target2"></select></label>
       <label class="toggle"><input type="checkbox" id="showGrid" checked><span>Heatmap</span></label>
       <label class="toggle"><input type="checkbox" id="showClasses" checked><span>Problem areas</span></label>
       <label class="toggle"><input type="checkbox" id="showPoints" checked><span>Readings</span></label>
@@ -20,8 +22,12 @@
     <span id="status"></span>
   </header>
   <main>
-    <div id="map"></div>
+    <div class="maps"><div id="map"></div><div id="map2"></div></div>
     <aside>
+      <section class="card">
+        <h2>Summary</h2>
+        <div id="summary"></div>
+      </section>
       <section class="card">
         <h2 id="legendTitle">Legend</h2>
         <ul id="legend"></ul>

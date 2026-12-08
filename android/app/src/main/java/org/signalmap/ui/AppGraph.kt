@@ -8,13 +8,15 @@ import org.signalmap.cell.StubCellSource
 import org.signalmap.core.CellSource
 import org.signalmap.core.SampleSink
 import org.signalmap.data.LogSink
+import androidx.compose.ui.graphics.ImageBitmap
 import org.signalmap.floorplan.FloorState
+import org.signalmap.floorplan.Pt
 import org.signalmap.position.TapPositionSource
 
 const val PREFS = "signalmap"
 const val KEY_LAPTOP = "laptop_addr"     // "ip:port" of the laptop backend; B's uploader reads this
 
-data class WalkInfo(val startedAt: Long, val durationMs: Long, val taps: Int)
+data class WalkInfo(val startedAt: Long, val durationMs: Long, val taps: List<Pt>, val plan: ImageBitmap?)
 
 /** Wiring of the three roles' parts. B and C swap in their real classes here. */
 object AppGraph {
@@ -40,6 +42,6 @@ object AppGraph {
         position.stop()
         cell.stop()
         surveying = false
-        walks.add(0, WalkInfo(startedAt, System.currentTimeMillis() - startedAt, FloorState.taps.size))
+        walks.add(0, WalkInfo(startedAt, System.currentTimeMillis() - startedAt, FloorState.taps.toList(), FloorState.image))
     }
 }

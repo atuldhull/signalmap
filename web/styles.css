@@ -22,12 +22,28 @@ select { font: inherit; color: var(--ink); background: #fff; border: 0; border-r
 #status { margin-left: auto; color: #AEB8C8; font-size: 12px; }
 
 main { flex: 1; display: flex; min-height: 0; }
-#map { flex: 1; background: #E9ECF0; }
+.maps { flex: 1; display: flex; gap: 2px; background: var(--line); min-width: 0; }
+#map, #map2 { flex: 1; background: #E9ECF0; }
+#map2, .field.vs { display: none; }
+body.comparing #map2, body.comparing .field.vs { display: flex; }
+.toggle input:disabled + span { opacity: .4; cursor: not-allowed; }
+.map-title { background: var(--ink); color: #fff; padding: 6px 12px; border-radius: 999px; font-weight: 650; font-size: 13px; }
 aside { width: 320px; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
 .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 10px; }
 ul { list-style: none; margin: 0; padding: 0; }
 #legend li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+#legend .rng { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sum-head { font-weight: 650; margin-bottom: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats div { background: var(--bg); border-radius: 10px; padding: 8px; }
+.stats b { display: block; font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats small { color: var(--muted); font-size: 11px; }
+.bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin-top: 10px; border: 1px solid var(--line); }
+.bar span { display: block; height: 100%; }
+#summary hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.who { font-size: 11px; background: var(--teal-soft); color: var(--teal); padding: 1px 8px; border-radius: 999px; margin-left: 4px; }
+.empty { color: var(--muted); cursor: default !important; background: none !important; }
 .swatch { width: 20px; height: 14px; border-radius: 4px; border: 1px solid rgba(20,33,61,.25); flex: none; }
 .swatch.hatch { background: repeating-linear-gradient(45deg, #E3E6EA 0 3px, #8894A3 3px 5px); }
 .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; line-height: 1.45; }

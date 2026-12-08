@@ -179,7 +179,7 @@ fun FloorPlanScreen(
             polygon(FloorState.area.map(::o), AREA_COLOR, w, closed = true)
             FloorState.rooms.forEach { polygon(it.map(::o), ROOM_COLOR, w, closed = true, dashed = true) }
             FloorState.walls.forEach { (a, b) -> drawLine(WALL_COLOR, o(a), o(b), 4.dp.toPx()) }
-            FloorState.calibPoints.forEach { drawCircle(PENDING_COLOR, r * 1.5f, o(Pt(it.px, it.py)), style = Stroke(w)) }
+            if (tool == Tool.REF) FloorState.calibPoints.forEach { drawCircle(PENDING_COLOR, r * 1.5f, o(Pt(it.px, it.py)), style = Stroke(w)) }
             val taps = FloorState.taps.map(::o)
             polygon(taps, TAP_COLOR, w, closed = false)
             taps.forEach { drawCircle(TAP_COLOR, r, it) }

@@ -39,12 +39,16 @@ private fun App() {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(hasPreciseLocation(ctx)) }
     var tab by remember { mutableIntStateOf(0) }
+    SimDriver()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("SignalMap", fontWeight = FontWeight.Bold) },
-                actions = { if (AppGraph.surveying) RecordingPill(AppGraph.startedAt) },
+                actions = {
+                    if (Sim.enabled) SimPill()
+                    if (AppGraph.surveying) RecordingPill(AppGraph.startedAt)
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
@@ -73,6 +77,14 @@ private fun App() {
                 else -> SettingsScreen()
             }
         }
+    }
+}
+
+@Composable
+private fun SimPill() {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(end = 8.dp)) {
+        Text("SIMULATED", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
 

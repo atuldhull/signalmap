@@ -21,13 +21,13 @@ class PlanMathTest {
         assertPt(before, after)
     }
 
-    @Test fun fitPinsWideImageToTop() {
+    @Test fun fitCentresWideImage() {
         val v = PlanView.fit(2000.0, 1000.0, 1000.0, 1000.0)
         assertEquals(0.5, v.scale, 1e-9)
-        assertPt(Pt(0.0, 0.0), v.toScreen(Pt(0.0, 0.0)))
+        assertPt(Pt(0.0, 250.0), v.toScreen(Pt(0.0, 0.0)))
     }
 
-    @Test fun fitCentresTallImageHorizontally() {
+    @Test fun fitCentresTallImage() {
         val v = PlanView.fit(500.0, 1000.0, 1000.0, 1000.0)
         assertPt(Pt(250.0, 0.0), v.toScreen(Pt(0.0, 0.0)))
     }

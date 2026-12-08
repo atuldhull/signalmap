@@ -19,10 +19,10 @@ data class PlanView(val scale: Double, val offX: Double, val offY: Double) {
     companion object {
         const val MIN_SCALE = 0.02
         const val MAX_SCALE = 20.0
-        /** Whole image visible, centred left-right and pinned to the top (no gap under the toolbar). */
+        /** Whole image visible and centred in its card. */
         fun fit(imgW: Double, imgH: Double, viewW: Double, viewH: Double): PlanView {
             val s = minOf(viewW / imgW, viewH / imgH)
-            return PlanView(s, (viewW - imgW * s) / 2, 0.0)
+            return PlanView(s, (viewW - imgW * s) / 2, (viewH - imgH * s) / 2)
         }
     }
 }

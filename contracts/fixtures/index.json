@@ -4,6 +4,7 @@
  ],
  "results": [
   "result_wifi.json",
-  "result_cell_jio.json"
+  "result_cell_jio.json",
+  "result_cell_airtel.json"
  ]
 }

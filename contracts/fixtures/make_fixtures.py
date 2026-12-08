@@ -14,7 +14,8 @@ W_M, H_M = 48, 30
 WALLS = ([[[x, 0], [x, 13]] for x in (10, 20, 30, 40)] + [[[x, 17], [x, 30]] for x in (10, 20, 30, 40)]
          + [[[0, 13], [3, 13]], [[5, 13], [23, 13]], [[25, 13], [48, 13]], [[0, 17], [48, 17]]])
 AP = (8.0, 6.0)                  # Wi-Fi AP inside room R1 (behind the y=13 wall)
-TAPS = [(2, 15), (12, 15), (24, 15), (36, 15), (46, 15)]   # corridor walk, 1 m/s
+# corridor walk at 1 m/s, with detours into rooms R1 and R3 through their doorways (x=4, x=24)
+TAPS = [(2, 15), (4, 15), (4, 6), (4, 15), (12, 15), (24, 15), (24, 6), (24, 15), (36, 15), (46, 15)]
 rng = random.Random(7)
 
 
@@ -61,6 +62,10 @@ def jio_rsrp(x, y):
     return round(-90 - 0.55 * x + rng.gauss(0, 2))
 
 
+def airtel_rsrp(x, y):          # Airtel is weak at the west end, the opposite of Jio
+    return round(-116 + 0.6 * x + rng.gauss(0, 2))
+
+
 def session():
     w, h = draw_floor()
     anchors, positions, t_end = walk()
@@ -74,13 +79,19 @@ def session():
                      "mode": "NR_SA", "serving": True, "rsrp": None, "rsrq": None, "sinr": None,
                      "ss_rsrp": jio_rsrp(p["x_m"], p["y_m"]), "ss_rsrq": -11, "ss_sinr": 8, "pci": 101,
                      "arfcn": 636666, "band": "n78", "nr_reported": True, "flags": []})
+        # Airtel runs 5G NSA: many phones report only the 4G anchor, so NR is "not reported", not missing coverage
+        cell.append({"t_ms": t, "modem_ts_ms": t, "sub_id": 2, "mcc_mnc": "40410", "operator": "Airtel", "rat": "LTE",
+                     "mode": "NR_NSA", "serving": True, "rsrp": airtel_rsrp(p["x_m"], p["y_m"]), "rsrq": -12, "sinr": 6,
+                     "ss_rsrp": None, "ss_rsrq": None, "ss_sinr": None, "pci": 212, "arfcn": 1650, "band": "B3",
+                     "nr_reported": False, "flags": []})
     return {
         "schema_version": "1.0",
         "session": {"session_id": "fixture-0001", "app_version": "0.1.0",
                     "device": {"anon_id": "fixture-device", "manufacturer": "Google", "model": "Pixel 8", "android": "16"},
                     "started_utc": "2026-12-09T01:00:00Z", "mode": "indoor", "protocol": "S2", "floor_id": "demo-f1",
                     "scan_throttle_disabled": True,
-                    "targets": [{"kind": "wifi", "ssid": "Hostel-Net"}, {"kind": "cell", "sub_id": 1, "operator": "Jio"}]},
+                    "targets": [{"kind": "wifi", "ssid": "Hostel-Net"}, {"kind": "cell", "sub_id": 1, "operator": "Jio"},
+                                {"kind": "cell", "sub_id": 2, "operator": "Airtel"}]},
         "floor": {"floor_id": "demo-f1", "image": "floor_demo.png", "w_px": w, "h_px": h,
                   "calibration": {"points": [], "affine": [MPP, 0, 0, 0, MPP, 0], "rmse_m": None},
                   "accessible_area": [[0, 0], [W_M, 0], [W_M, H_M], [0, H_M]], "walls": WALLS, "rooms": []},
@@ -125,10 +136,12 @@ if __name__ == "__main__":
     s = session()
     (OUT / "session_demo.json").write_text(json.dumps(s, indent=1))
     rw = result(s, "wifi:Hostel-Net", s["wifi"], "rssi", PROFILE["wifi_rssi"]["unusable"], "Wi-Fi unusable")
-    rc = result(s, "cell:Jio", s["cell"], "ss_rsrp", PROFILE["nr_ss_rsrp"]["fair"], "TRAI Limited/No")
+    rc = result(s, "cell:Jio", [c for c in s["cell"] if c["operator"] == "Jio"], "ss_rsrp", PROFILE["nr_ss_rsrp"]["fair"], "TRAI Limited/No")
+    ra = result(s, "cell:Airtel", [c for c in s["cell"] if c["operator"] == "Airtel"], "rsrp", PROFILE["lte_rsrp"]["fair"], "TRAI Limited/No")
+    (OUT / "result_cell_airtel.json").write_text(json.dumps(ra, indent=1))
     (OUT / "result_wifi.json").write_text(json.dumps(rw, indent=1))
     (OUT / "result_cell_jio.json").write_text(json.dumps(rc, indent=1))
     (OUT / "index.json").write_text(json.dumps(
-        {"sessions": ["session_demo.json"], "results": ["result_wifi.json", "result_cell_jio.json"]}, indent=1))
+        {"sessions": ["session_demo.json"], "results": ["result_wifi.json", "result_cell_jio.json", "result_cell_airtel.json"]}, indent=1))
     print("fixtures written:", sorted(p.name for p in OUT.iterdir() if p.suffix in (".json", ".png")))
     print("weak cells wifi/jio:", sum(c["class"] == "WEAK" for c in rw["cells"]), sum(c["class"] == "WEAK" for c in rc["cells"]))

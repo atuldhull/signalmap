@@ -16,6 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,9 +50,10 @@ fun WalksScreen() {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(AppGraph.walks) { w ->
             SectionCard {
+                WalkPreview(w)
                 Text(fmt.format(Date(w.startedAt)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 val s = w.durationMs / 1000
-                Text("%d:%02d min  ·  %d taps".format(s / 60, s % 60, w.taps), style = MaterialTheme.typography.bodyMedium,
+                Text("%d:%02d min  ·  %d taps".format(s / 60, s % 60, w.taps.size), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -74,9 +82,35 @@ fun SettingsScreen() {
             }
         }
         SectionCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Simulated readings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Shows made-up values in the live chips to try the app. Never saved or sent.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = Sim.enabled, onCheckedChange = { Sim.enabled = it })
+            }
+        }
+        SectionCard {
             Text("About", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Thresholds: profile v1 (Wi-Fi: Cisco/Mist; cellular: TRAI 2026)", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Small picture of the plan with the walked route. */
+@Composable
+private fun WalkPreview(w: WalkInfo) {
+    val plan = w.plan ?: return
+    val teal = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+        val k = minOf(size.width / plan.width, size.height / plan.height)
+        val ox = (size.width - plan.width * k) / 2; val oy = (size.height - plan.height * k) / 2
+        drawImage(plan, dstOffset = IntOffset(ox.toInt(), oy.toInt()), dstSize = IntSize((plan.width * k).toInt(), (plan.height * k).toInt()))
+        val pts = w.taps.map { Offset((ox + it.x * k).toFloat(), (oy + it.y * k).toFloat()) }
+        pts.zipWithNext { a, b -> drawLine(teal, a, b, 3.dp.toPx(), cap = StrokeCap.Round) }
+        pts.forEach { drawCircle(teal, 3.5.dp.toPx(), it) }
     }
 }
