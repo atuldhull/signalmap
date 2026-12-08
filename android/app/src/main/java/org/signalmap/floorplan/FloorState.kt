@@ -22,6 +22,12 @@ data class Room(val id: String, val poly: List<List<Double>>)
 /** The current floor, kept in image pixels while editing (v2: in memory; one floor at a time). */
 object FloorState {
     private const val MAX_SIDE_PX = 4096
+    private const val SAMPLE_ASSET = "sample_floor.png"
+    private const val SAMPLE_M_PER_PX = 0.02
+    // walls of the sample floor in metres (x0, y0, x1, y1), as in contracts/fixtures/make_fixtures.py
+    private val SAMPLE_WALLS: List<List<Double>> =
+        listOf(10.0, 20.0, 30.0, 40.0).flatMap { x -> listOf(listOf(x, 0.0, x, 13.0), listOf(x, 17.0, x, 30.0)) } +
+            listOf(listOf(0.0, 13.0, 3.0, 13.0), listOf(5.0, 13.0, 23.0, 13.0), listOf(25.0, 13.0, 48.0, 13.0), listOf(0.0, 17.0, 48.0, 17.0))
 
     var image by mutableStateOf<ImageBitmap?>(null); private set
     var imageUri by mutableStateOf<Uri?>(null); private set
@@ -46,6 +52,22 @@ object FloorState {
         image = bmp.asImageBitmap(); imageUri = uri
         affine = null; rmseM = null
         listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
+    }
+
+    /**
+     * The sample floor bundled with the app (contracts/fixtures/floor_demo.png: 48 × 30 m at 0.02 m per pixel),
+     * already calibrated, with its walls and walkable area, so a first-time user can start walking at once.
+     */
+    fun loadSample(ctx: Context) {
+        val bmp = ctx.assets.open(SAMPLE_ASSET).use { android.graphics.BitmapFactory.decodeStream(it) }
+        image = bmp.asImageBitmap(); imageUri = Uri.parse("file:///android_asset/$SAMPLE_ASSET")
+        listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
+        affine = Affine.scale(SAMPLE_M_PER_PX); rmseM = null
+        fun px(xM: Double, yM: Double) = Pt(xM / SAMPLE_M_PER_PX, yM / SAMPLE_M_PER_PX)
+        calibPoints += CalibPoint(0.0, 0.0, 0.0, 0.0)
+        calibPoints += CalibPoint(bmp.width.toDouble(), 0.0, bmp.width * SAMPLE_M_PER_PX, 0.0)
+        area += listOf(px(0.0, 0.0), px(48.0, 0.0), px(48.0, 30.0), px(0.0, 30.0))
+        SAMPLE_WALLS.forEach { (x0, y0, x1, y1) -> walls += px(x0, y0) to px(x1, y1) }
     }
 
     fun toMetres(p: Pt): Pt? = affine?.apply(p)

@@ -70,6 +70,7 @@ private fun App() {
                 !granted -> PermissionScreen { granted = true }
                 tab == 0 -> Column {
                     SignalMeter(AppGraph.surveying)
+                    if (Live.wifi == null && Live.cells.isEmpty() && !Sim.enabled) NoReadingsHint()
                     FloorPlanScreen(
                         surveying = AppGraph.surveying && !AppGraph.outdoor,
                         onToggleSurvey = { if (!AppGraph.surveying) AppGraph.startSurvey() else if (!AppGraph.outdoor) AppGraph.stopSurvey() },
@@ -87,6 +88,16 @@ private fun App() {
                 else -> SettingsScreen()
             }
         }
+    }
+}
+
+/** Shown while nothing is being measured (an emulator, or a phone without the readers): offers made-up readings. */
+@Composable
+private fun NoReadingsHint() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("No signal readings yet. Trying the app on an emulator?", Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = { Sim.enabled = true }) { Text("Use simulated readings") }
     }
 }
 

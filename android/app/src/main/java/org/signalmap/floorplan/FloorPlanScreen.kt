@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,7 +79,8 @@ fun FloorPlanScreen(
     var pending by remember { mutableStateOf(listOf<Pt>()) }
     var dialog by remember { mutableStateOf<Tool?>(null) }      // SCALE: ask distance, REF: ask x,y
     var dwellLeft by remember { mutableIntStateOf(0) }
-    var message by remember { mutableStateOf(if (image == null) "Load a floor plan to begin" else "") }
+    var message by remember { mutableStateOf("") }
+    var walked by remember { mutableStateOf(false) }   // a walk has been finished on this plan
     val isSurveying by rememberUpdatedState(surveying)
     val tapTo by rememberUpdatedState(onTap)
 
@@ -115,7 +117,7 @@ fun FloorPlanScreen(
 
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) runCatching { FloorState.load(ctx, uri) }
-            .onSuccess { view = null; tool = Tool.NONE; message = "Now calibrate" }
+            .onSuccess { view = null; tool = Tool.NONE; walked = false; message = "Now calibrate: open Calibrate and pick 2-point scale" }
             .onFailure { message = "Could not open that image: ${it.message}" }
     }
 
@@ -215,6 +217,7 @@ fun FloorPlanScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Steps(when { image == null -> 0; !calibrated -> 1; walked && !surveying -> 3; else -> 2 })
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -234,9 +237,10 @@ fun FloorPlanScreen(
             append(when {
                 dwellLeft > 0 -> "Hold still… ${dwellLeft} s left"
                 message.isNotEmpty() -> message
-                image == null -> "Start by loading a photo or drawing of the floor"
-                !calibrated -> "Calibrate the plan so taps become metres"
-                else -> "Ready. Press Start walk, then tap where you are"
+                image == null -> "Step 1: load a plan of the floor, or try the sample floor"
+                !calibrated -> "Step 2: Calibrate. Tap two points on the plan and type the real distance between them"
+                walked -> "Walk saved. See it in Walks, or start another walk"
+                else -> "Step 3: press Start walk, then tap where you are as you walk"
             })
             if (surveying) append(" · ${FloorState.taps.size} taps")
         }
@@ -248,7 +252,14 @@ fun FloorPlanScreen(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Box(Modifier.fillMaxSize()) {
-                if (image == null) EmptyPlan { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+                if (image == null) EmptyPlan(
+                    onLoad = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                    onSample = {
+                        runCatching { FloorState.loadSample(ctx) }
+                            .onSuccess { view = null; walked = false; message = "Sample floor ready (48 × 30 m, calibrated). Press Start walk" }
+                            .onFailure { message = "Could not open the sample floor: ${it.message}" }
+                    },
+                )
                 else PlanCanvas()
                 if (image != null) Surface(
                     onClick = ::fitView, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
@@ -283,7 +294,7 @@ fun FloorPlanScreen(
                                 } else Text("Stop here ${DWELL_S} s")
                             }
                             ExtendedFloatingActionButton(
-                                onClick = { if (dwellLeft == 0) { onToggleSurvey(); message = "Walk saved" } },
+                                onClick = { if (dwellLeft == 0) { onToggleSurvey(); walked = true; message = "" } },
                                 containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
                             ) { Icon(Icons.Filled.Check, null); Spacer(Modifier.width(8.dp)); Text("Finish") }
                         }
@@ -350,7 +361,7 @@ private fun Banner(text: String, warning: Boolean) {
 }
 
 @Composable
-private fun EmptyPlan(onLoad: () -> Unit) {
+private fun EmptyPlan(onLoad: () -> Unit, onSample: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
             Box(contentAlignment = Alignment.Center) {
@@ -364,6 +375,36 @@ private fun EmptyPlan(onLoad: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         Button(onClick = onLoad) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Load floor plan") }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onSample) { Text("Try the sample floor") }
+        Text("No plan to hand? A ready-made 48 × 30 m floor, already calibrated.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Where the user is in the indoor flow: done steps get a tick, the current one is filled. */
+@Composable
+private fun Steps(current: Int) {
+    val names = listOf("Floor plan", "Calibrate", "Walk", "Results")
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        names.forEachIndexed { i, name ->
+            val done = i < current; val now = i == current
+            val fill = when { done -> MaterialTheme.colorScheme.primary; now -> MaterialTheme.colorScheme.primaryContainer; else -> Color.Transparent }
+            Surface(shape = CircleShape, color = fill, modifier = Modifier.size(24.dp),
+                border = if (done || now) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (done) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                    else Text("${i + 1}", style = MaterialTheme.typography.labelMedium,
+                        color = if (now) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.outline)
+                }
+            }
+            Text(name, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge,
+                color = if (now) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (now) androidx.compose.ui.text.font.FontWeight.SemiBold else null, maxLines = 1)
+            if (i < names.lastIndex) Box(Modifier.weight(1f).padding(horizontal = 6.dp).height(1.5.dp)
+                .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+        }
     }
 }
 
