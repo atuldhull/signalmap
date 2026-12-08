@@ -53,7 +53,7 @@ fun WalksScreen() {
                 WalkPreview(w)
                 Text(fmt.format(Date(w.startedAt)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 val s = w.durationMs / 1000
-                Text("%d:%02d min  ·  %d taps".format(s / 60, s % 60, w.taps.size), style = MaterialTheme.typography.bodyMedium,
+                Text("%d:%02d min, %s".format(s / 60, s % 60, if (w.track.isNotEmpty()) "${w.track.size} GPS fixes" else "${w.taps.size} taps"), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -105,6 +105,7 @@ fun SettingsScreen() {
 /** Small picture of the plan with the walked route. */
 @Composable
 private fun WalkPreview(w: WalkInfo) {
+    if (w.track.isNotEmpty()) return TrackPreview(w.track)
     val plan = w.plan ?: return
     val teal = MaterialTheme.colorScheme.primary
     Canvas(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {

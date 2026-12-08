@@ -58,4 +58,13 @@ class TapPositionSourceTest {
         assertEquals(11, during.size)               // 1 Hz through the 10 s stop
         assertTrue(during.all { it.xM == 3.0 && it.yM == 4.0 })
     }
+
+    @Test fun calibrationErrorAddsToUncertainty() {
+        var now = 0L
+        val rec = Rec()
+        val src = TapPositionSource(calibRmseM = { 0.4 }) { now }
+        src.start(rec)
+        src.tap(0.0, 0.0); now += 2_000; src.tap(2.0, 0.0)
+        listOf(1.4f, 1.5f, 1.4f).zip(rec.fixes.map { it.uncM }).forEach { (e, a) -> assertEquals(e, a, 1e-5f) }   // 1 m tap + 0.4 m RMSE (+ 0.1 m at 1 m away)
+    }
 }

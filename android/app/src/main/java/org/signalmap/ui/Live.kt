@@ -14,7 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.ui.graphics.Color
 import org.signalmap.core.*
+import org.signalmap.position.GpsVerdict
+import org.signalmap.position.gpsVerdict
 
 /** Latest readings for the live view. Written from sampling threads, read by Compose. */
 object Live {
@@ -22,7 +27,13 @@ object Live {
     val cells = mutableStateMapOf<Int, CellSample>()   // serving cell per SIM (subId)
     var selected by mutableStateOf("wifi")              // radio shown in the meter: "wifi" or "sim<subId>"
     var levelNow: () -> Level? = { null }               // reads its level right now; colours the walked route
+    val track = mutableStateListOf<TrackPt>()           // this outdoor walk's accepted GPS fixes
 }
+
+/** One accepted GPS fix, painted with the live level at that moment; [flagged] = accuracy 8–15 m. */
+data class TrackPt(val lat: Double, val lon: Double, val color: Color?, val flagged: Boolean)
+
+private val main by lazy { Handler(Looper.getMainLooper()) }   // lazy: keeps JVM unit tests free of Looper
 
 /** Passes every sample on to [inner] and keeps the latest values for the live view. */
 class LiveTee(private val inner: SampleSink) : SampleSink {
@@ -30,7 +41,13 @@ class LiveTee(private val inner: SampleSink) : SampleSink {
     override fun cell(s: CellSample) { if (s.serving) Live.cells[s.subId] = s; inner.cell(s) }
     override fun service(s: ServiceSample) = inner.service(s)
     override fun anchor(a: Anchor) = inner.anchor(a)
-    override fun position(p: PositionFix) = inner.position(p)
+    override fun position(p: PositionFix) {
+        if (p.src == "gps" && p.lat != null && p.lon != null) {   // GPS arrives on its own thread: hop to main
+            val flagged = gpsVerdict(p.accM) == GpsVerdict.FLAG
+            main.post { Live.track += TrackPt(p.lat, p.lon, Live.levelNow()?.color, flagged) }
+        }
+        inner.position(p)
+    }
 }
 
 /** What one chip shows; pure so it can be unit-tested. */

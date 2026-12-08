@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -23,16 +24,18 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.signalmap.floorplan.FloorPlanScreen
 import org.signalmap.floorplan.FloorState
+import org.signalmap.position.GpsPositionSource
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (AppGraph.gps == null) AppGraph.gps = GpsPositionSource(applicationContext)
         setContent { SignalMapTheme { App() } }
     }
 }
 
-private val TABS = listOf<Pair<String, ImageVector>>("Survey" to Icons.Filled.Place, "Walks" to Icons.AutoMirrored.Filled.List, "Settings" to Icons.Filled.Settings)
+private val TABS = listOf<Pair<String, ImageVector>>("Indoor" to Icons.Filled.Home, "Outdoor" to Icons.Filled.Place, "Walks" to Icons.AutoMirrored.Filled.List, "Settings" to Icons.Filled.Settings)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,8 +70,8 @@ private fun App() {
                 tab == 0 -> Column {
                     SignalMeter(AppGraph.surveying)
                     FloorPlanScreen(
-                        surveying = AppGraph.surveying,
-                        onToggleSurvey = { if (AppGraph.surveying) AppGraph.stopSurvey() else AppGraph.startSurvey() },
+                        surveying = AppGraph.surveying && !AppGraph.outdoor,
+                        onToggleSurvey = { if (!AppGraph.surveying) AppGraph.startSurvey() else if (!AppGraph.outdoor) AppGraph.stopSurvey() },
                         onTap = { x, y ->
                             AppGraph.position.tap(x, y)
                             if (Sim.enabled) Sim.tick(x)        // the made-up reading follows the tap at once
@@ -78,7 +81,8 @@ private fun App() {
                         onDwellEnd = { AppGraph.position.dwellEnd() },
                     )
                 }
-                tab == 1 -> WalksScreen()
+                tab == 1 -> OutdoorScreen()
+                tab == 2 -> WalksScreen()
                 else -> SettingsScreen()
             }
         }
