@@ -1,6 +1,9 @@
 package org.signalmap.ui
 
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import org.signalmap.collect.SurveyConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -65,7 +70,7 @@ fun SettingsScreen() {
     val prefs = LocalContext.current.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     var addr by remember { mutableStateOf(prefs.getString(KEY_LAPTOP, "") ?: "") }
     var saved by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard {
             Text("Laptop connection", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text("Walks are sent to the analysis laptop on the same Wi-Fi or hotspot.", style = MaterialTheme.typography.bodySmall,
@@ -105,6 +110,17 @@ fun SettingsScreen() {
                 Switch(checked = LiveShare.enabled, onCheckedChange = { LiveShare.enabled = it })
             }
             if (LiveShare.status.isNotEmpty()) Text(LiveShare.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        val ctx = LocalContext.current
+        if (SurveyConfig.scanThrottleDisabled(ctx) != true) SectionCard {
+            Text("Wi-Fi scan throttling is on", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Android allows 4 Wi-Fi scans per 2 minutes, so other access points are seen only now and then. " +
+                "The network you are connected to is still read every second. For denser Wi-Fi maps, turn off " +
+                "Developer options → Wi-Fi scan throttling.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = {
+                runCatching { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+            }) { Text("Open Developer options") }
         }
         SectionCard {
             Text("About", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

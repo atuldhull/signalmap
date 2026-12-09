@@ -78,6 +78,14 @@ data class SurveyConfig(
         fun laptopUrlFromSettings(ctx: Context): String? =
             ctx.getSharedPreferences("signalmap", Context.MODE_PRIVATE).getString("laptop_addr", null)
                 ?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.startsWith("http")) it else "http://$it" }
+
+        /**
+         * Developer option "Wi-Fi scan throttling": true if it is turned off (a scan every 10 s), false if it is on
+         * (Android's default since 9: 4 scans per 2 min), null if the phone will not say.
+         */
+        fun scanThrottleDisabled(ctx: Context): Boolean? = runCatching {
+            android.provider.Settings.Global.getInt(ctx.contentResolver, "wifi_scan_throttle_enabled", 1) == 0
+        }.getOrNull()
     }
 }
 
