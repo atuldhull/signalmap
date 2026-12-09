@@ -9,6 +9,7 @@ import subprocess
 import sys
 from xml.etree import ElementTree
 
+from checkpoint_io import live_feed, write_bundle
 from device import AdbError, Phone, data_switch
 from evidence import ROOT, audit, check, compare_offsets, compare_reference, compare_walks, dashboard, observed, parse_logcat, read_json
 from reporting import package, write_demo
@@ -66,10 +67,14 @@ def dashboard_command(args):
                       "Cellular targets have a grid, floor image, and position-linked serving samples.",
                       "Need the requested cellular targets with results, a floor image and matched samples."),
               }}
-    report["verified_targets"] = sorted(expected or complete) if args.browser else []
+    report["verified_targets"] = []
     if args.browser:
         from dashboard_smoke import render_check
-        report["checks"]["dashboard_render"] = render_check(args.browser, args.folder, expected or complete)
+        report["checks"]["dashboard_render"] = render_check(
+            args.browser, args.folder, expected or complete, args.dashboard_root, args.require_compare,
+        )
+        if report["checks"]["dashboard_render"]["status"] == "pass":
+            report["verified_targets"] = sorted(expected or complete)
     return report
 
 
@@ -183,6 +188,21 @@ def checkpoint(args):
             }}
 
 
+def live_command(args):
+    status, observations = live_feed(args.url)
+    fallback = observed(observations.get("airtel_nsa_lte_fallback_rows", 0),
+                        "Airtel NSA reported the LTE fallback note and a reading.",
+                        "Waiting for an Airtel NSA live reading with the NR gap label.")
+    return {"source": "Read-only dashboard live feed", **observations,
+            "checks": {"live_dual_sim": status, "live_nsa_fallback": fallback}}
+
+
+def walk_bundle_command(args):
+    report = write_bundle(args.directory, args.session, args.plan, args.result)
+    return {"source": "Supplied analyzed walks", "fixture": args.fixture or
+            any(fixture_export(read_json(path)) for path in args.session), **report}
+
+
 def reference_command(args):
     data = read_json(args.session)
     matches, unmatched = compare_reference(data, args.csv, args.tolerance_ms)
@@ -223,6 +243,18 @@ def parser():
     dashboard_parser.add_argument("--expect-operator", action="append", default=[])
     dashboard_parser.add_argument("--browser", type=Path, help="Chrome, Edge or Chromium executable for isolated diagnostics.")
     dashboard_parser.add_argument("--fixture", action="store_true")
+    dashboard_parser.add_argument("--dashboard-root", type=Path, default=ROOT,
+                                  help="Checkout containing the web/ and contracts/ directories to test.")
+    dashboard_parser.add_argument("--require-compare", action="store_true",
+                                  help="Also verify two active 2D comparison maps in the browser.")
+    live = commands.add_parser("live-check", help="Read the laptop live feed and check actual dual-SIM posts.")
+    live.add_argument("url", help="Atul's laptop server base URL.")
+    walk = commands.add_parser("walk-bundle", help="Prepare two existing analyzed walks for Atul's dashboard.")
+    walk.add_argument("directory", type=Path, help="New output directory.")
+    walk.add_argument("--session", type=Path, action="append", required=True)
+    walk.add_argument("--result", type=Path, action="append", required=True)
+    walk.add_argument("--plan", type=Path, required=True)
+    walk.add_argument("--fixture", action="store_true")
     for name in ("compare", "offsets"):
         pair = commands.add_parser(name, help="Compare matched field exports.")
         pair.add_argument("left", type=Path)
@@ -261,7 +293,11 @@ def main():
         top.error("Route tolerance must be greater than zero with a maximum of 100 m.")
     if args.command == "reference" and not 0 <= args.tolerance_ms <= 10000:
         top.error("Use a reference time tolerance from 0 to 10000 milliseconds.")
-    handlers = {"audit": audit_input, "phone": phone_command, "capture": phone_command,
+    if args.command == "dashboard" and args.require_compare and (
+            not args.browser or set(args.expect_operator) != {"Jio", "Airtel"}):
+        top.error("--require-compare needs --browser and both --expect-operator Jio and --expect-operator Airtel.")
+    handlers = {"live-check": live_command, "walk-bundle": walk_bundle_command,
+                "audit": audit_input, "phone": phone_command, "capture": phone_command,
                 "dashboard": dashboard_command, "compare": pair_command, "offsets": pair_command,
                 "reference": reference_command,
                 "pack": lambda a: {"bundle": str(a.output), "files": package(a.output, a.files)},

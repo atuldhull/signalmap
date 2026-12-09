@@ -28,6 +28,22 @@ Compare matched, same-corridor sessions with overlapping UTC timestamps and the 
 
 The comparison generates **slide.md** and **corridor.svg** from the supplied exports and the shared project profile. It leaves unavailable measurements absent. Use **--fixture** for any synthetic input. Known fixture session IDs and the bundled dashboard fixture are labeled automatically.
 
+## Atul?s live and comparison views
+
+    python experiments/role_c/role_c.py live-check http://LAPTOP:8000 --out experiments/role_c/out/live.json
+    python experiments/role_c/role_c.py walk-bundle experiments/role_c/out/walk --session JIO.json --session AIRTEL.json --result JIO_RESULT.json --result AIRTEL_RESULT.json --plan FLOOR.png
+    python experiments/role_c/role_c.py dashboard experiments/role_c/out/walk --dashboard-root ATUL_CHECKOUT --expect-operator Jio --expect-operator Airtel --browser CHROME_EXECUTABLE --require-compare
+
+With both phones and the laptop on the same Wi-Fi, use Atul's dashboard address for **Settings ? Share live readings**. The live check only reads **GET /live** and reports counts. It checks for both operator readings in the same phone post and for the Airtel NSA LTE fallback label when observed. It does not post simulated data.
+
+The offline handoff uses the two exported sessions, original calibrated floor image, and Tharun's two analyzed result JSON files. Choose one common metric for the maps. The command checks the floor and calibration, result session IDs, operator targets and metric. If neither LTE RSRP nor NR SS-RSRP is available for both carriers, use the separately labeled measurements in the demo chart. An LTE value and an NR value do not support a same-metric dB difference.
+
+Open the generated session JSON files, result JSON files and floor image together using Atul's **Open** dialog, then enable **Compare** in 2D. The index is also available for the browser smoke checker. Data assembly uses explicit files and does not upload or overwrite walks. Use **--fixture** for any synthetic input. Atul?s **/ingest** accepts multipart session and plan data. Tharun?s **/ingest** accepts session JSON. Confirm the live and completed-walk addresses with the owners before enabling automatic upload.
+
+### Cellular wiring handoff
+
+Atul owns the combined UI wiring. Point B's **SurveyWiring.cellSource** at the same **AndroidCellSource** instance used by the UI, and send that service's events through **LiveTee(RecordingSink)**. The reader's **sessionStartElapsedMs** provider must return Tharun's survey-start elapsed-realtime stamp before the service calls **start**. Use that same origin for the position collector, recorder and other survey samples. **modemTsMs** is an absolute elapsed-realtime timestamp, while **tMs** is relative to the survey origin.
+
 ## Optional reference app comparison
 
     python experiments/role_c/role_c.py reference SIGNALMAP_SESSION.json REFERENCE.csv --out experiments/role_c/out/reference.json
