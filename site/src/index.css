@@ -95,10 +95,20 @@ main .banner { margin: 0 0 1rem; }
 .facts dd { margin: 0; font: 500 1.35rem var(--mono); letter-spacing: -0.03em; }
 .hero-map { position: relative; display: flex; flex-direction: column; gap: 0.6rem; min-height: 420px; }
 .hero-map .planmap { flex: 1; box-shadow: 0 40px 120px -40px rgba(44, 123, 182, 0.45), inset 0 0 0 1px var(--line); }
+.readout { position: absolute; top: 14px; left: 14px; z-index: 500; display: grid; gap: 0.1rem; min-width: 180px; padding: 0.7rem 0.9rem 0.8rem;
+  background: rgba(13, 18, 32, 0.84); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 12px; pointer-events: none; }
+.readout .lbl { font-size: 0.75rem; color: var(--muted); }
+.readout .val { font-size: 2.1rem; font-weight: 600; line-height: 1.05; color: var(--paper); font-variant-numeric: tabular-nums; }
+.readout .band { font-weight: 600; font-size: 0.9rem; color: var(--paper); display: flex; align-items: center; gap: 0.4rem; }
+.readout .band i { width: 9px; height: 9px; border-radius: 50%; }
+.hero h1 .num { font-family: inherit; font-variant-numeric: tabular-nums; }
+.readout .track { position: relative; height: 6px; border-radius: 3px; margin-top: 0.45rem; }
+.readout .track i { position: absolute; top: -4px; width: 3px; height: 14px; border-radius: 2px; background: var(--paper); transform: translateX(-50%); transition: left 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .readout .track i { transition: none; } }
 .hero-map-cap { display: flex; justify-content: space-between; gap: 1rem; color: var(--muted); font-size: 0.88rem; flex-wrap: wrap; }
 .legend3 { display: inline-flex; gap: 0.5rem; align-items: center; }
-.legend3 i, .states i { display: inline-block; width: 22px; height: 10px; border-radius: 3px; background: #fdae61; }
-.legend3 i.e, .states i.e { background: linear-gradient(90deg, #fdae61, rgba(253, 174, 97, 0.18)); }
+.legend3 i, .states i { display: inline-block; width: 22px; height: 10px; border-radius: 3px; background: linear-gradient(90deg, #d7191c, #fdae61, #abd9e9, #2c7bb6); }
+.legend3 i.e, .states i.e { opacity: 0.4; }
 .legend3 i.u, .states i.u { background: transparent; border: 1px dashed var(--muted); }
 .legend3 i:not(:first-child) { margin-left: 0.5rem; }
 
@@ -337,6 +347,9 @@ iframe.house { width: 100%; height: min(78vh, 820px); border: 1px solid var(--li
 @media (max-width: 1000px) {
   .hero { grid-template-columns: 1fr; min-height: 0; }
   .hero-map { min-height: 360px; }
+  .readout { position: static; grid-template-columns: auto 1fr; column-gap: 0.8rem; align-items: center; }
+  .readout .lbl, .readout .track { grid-column: 1 / -1; }
+  .readout .val { font-size: 1.6rem; }
   .mappage { grid-template-columns: 1fr; height: auto; }
   .maps { min-height: 62vh; }
   .maps.two { grid-template-columns: 1fr; grid-auto-rows: 50vh; }

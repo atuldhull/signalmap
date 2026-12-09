@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import PlanMap from '../components/PlanMap.jsx';
 import Thumb from '../components/Thumb.jsx';
 import { useReplay } from '../components/ui.jsx';
-import { coverage, insight, kindOf, nameOf, valueGrid, walkerAt, zoneStats } from '../lib/signal.js';
+import { bandFor, bands, coverage, insight, kindOf, nameOf, pct, readings, valueGrid, walkerAt, zoneStats } from '../lib/signal.js';
 import { useResult, useStore } from '../lib/store.jsx';
 
 const VERB = { WEAK: 'is weak', OUTAGE: 'has no service', POOR_QUALITY: 'has poor quality', PERF_SUSPECT: 'is slow' };
@@ -14,6 +14,26 @@ const dbm = v => `${String(v).replace('-', '−')} dBm`;   // a real minus sign
 function findings(walk) {
   return walk.results.flatMap(r => r.zones.map(z => ({ r, z, s: zoneStats(r, z), why: insight(z, r.target) })))
     .sort((a, b) => (b.z.class === 'OUTAGE') - (a.z.class === 'OUTAGE') || b.s.areaM2 - a.s.areaM2);
+}
+
+/** The phone's meter, on the laptop: the reading at the walker while the walk replays, else the floor's median. */
+function Readout({ walk, res, t }) {
+  const b = bands(walk.profile, res.target);
+  const rs = useMemo(() => walk.sessions.flatMap(s => readings(s, res.target)).sort((a, z) => a.t - z.t), [walk, res]);
+  const now = t == null ? null : rs.filter(x => x.t <= t).pop();
+  const v = now ? now.v : coverage(walk, res).median;
+  if (v == null) return null;
+  const band = bandFor(v, b);
+  return (
+    <div className="readout" aria-live="off">
+      <span className="lbl">{now ? 'At the walker' : 'Median on this floor'}</span>
+      <span className="val num">{dbm(Math.round(v))}</span>
+      <span className="band"><i style={{ background: band.color }} />{band.name}</span>
+      <span className="track" style={{ background: `linear-gradient(90deg, ${[...b.list].reverse().map(x => x.color).join(', ')})` }}>
+        <i style={{ left: `${pct(v, b)}%` }} />
+      </span>
+    </div>
+  );
 }
 
 export default function Overview() {
@@ -40,7 +60,8 @@ export default function Overview() {
           <p className="kicker">{walk.label}{dev?.model ? `, ${dev.manufacturer || ''} ${dev.model}`.replace(' ,', ',') : ''}</p>
           {top ? (
             <h1>{nameOf(top.r.target)} {VERB[top.z.class] || 'has a problem'} across <span className="nowrap">{top.s.areaM2}&nbsp;m²</span>{top.s.median != null ? <> of this floor, around <span className="num">{dbm(top.s.median)}</span></> : ' of this floor'}.</h1>
-          ) : <h1>Every surveyed square of this floor has usable signal.</h1>}
+          ) : (() => { const c = coverage(walk, shown); return (
+            <h1>{nameOf(shown.target)} is usable across all <span className="nowrap">{c.surveyedM2}&nbsp;m²</span> walked{c.median != null ? <>, around <span className="num">{dbm(Math.round(c.median))}</span></> : ''}.</h1>); })()}
           {top && <p className="lede"><b>{top.why[0]}.</b> {top.why[1]}</p>}
           <div className="hero-actions">
             <Link className="btn primary" to="/map" onClick={() => setTarget(shown.target)}>Open the map</Link>
@@ -54,6 +75,7 @@ export default function Overview() {
           </dl>
         </div>
         <div className="hero-map">
+          <Readout walk={walk} res={shown} t={r.t} />
           <PlanMap walk={walk} res={shown} until={until} walker={r.t == null ? null : walkerAt(s0, r.t)} showZones={r.t == null} interactive={false} showPoints={r.t != null} />
           <div className="hero-map-cap">
             <span>{nameOf(shown.target)}</span>
