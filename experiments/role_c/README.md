@@ -38,7 +38,7 @@ With both phones and the laptop on the same Wi-Fi, use Atul's dashboard address 
 
 The offline handoff uses the two exported sessions, original calibrated floor image, and Tharun's two analyzed result JSON files. Choose one common metric for the maps. The command checks the floor and calibration, result session IDs, operator targets and metric. If neither LTE RSRP nor NR SS-RSRP is available for both carriers, use the separately labeled measurements in the demo chart. An LTE value and an NR value do not support a same-metric dB difference.
 
-Open the generated session JSON files, result JSON files and floor image together using Atul's **Open** dialog, then enable **Compare** in 2D. The index is also available for the browser smoke checker. Data assembly uses explicit files and does not upload or overwrite walks. Use **--fixture** for any synthetic input. Atul?s **/ingest** accepts multipart session and plan data. Tharun?s **/ingest** accepts session JSON. Confirm the live and completed-walk addresses with the owners before enabling automatic upload.
+Open the generated session JSON files, result JSON files and floor image together using Atul's **Open** dialog, then enable **Compare** in 2D. The index is also available for the browser smoke checker. Data assembly uses explicit files and does not upload or overwrite walks. Use **--fixture** for any synthetic input. The integrated backend's **/ingest** accepts a multipart session and plan; the site's **Walks** tab (/web/site/#/walks) uploads and analyses in one step. Confirm the live and completed-walk addresses with the owners before enabling automatic upload.
 
 ### Cellular wiring handoff
 
