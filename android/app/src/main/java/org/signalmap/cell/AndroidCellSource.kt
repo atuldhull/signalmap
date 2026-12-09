@@ -273,7 +273,9 @@ class AndroidCellSource(
                         recordNr(ts)
                         if (ts >= (latestNrCell?.first ?: -1L)) latestNrCell = ts to reading.nr
                     }
-                    if (reading.secondary) secondaryNrAt = maxOf(secondaryNrAt ?: -1L, ts)
+                    // NR in use while the network type says LTE is 5G NSA, whether the modem marks the NR cell
+                    // secondary or registered (seen on the emulator and some modems): rows then say NR_NSA, not "LTE"
+                    if (reading.secondary || reading.rat == "NR") secondaryNrAt = maxOf(secondaryNrAt ?: -1L, ts)
                 }
 
                 for ((ts, reading) in fresh) {
