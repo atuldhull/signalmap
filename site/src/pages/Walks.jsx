@@ -14,7 +14,7 @@ async function ingest(sessionBlob, planBlob, planName) {
 const analyse = id => getJson('/analysis/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ walk_id: id }) });
 
 export default function Walks() {
-  const { walks, online, walk, open, refreshWalks } = useStore();
+  const { walks, samples, online, walk, open, refreshWalks } = useStore();
   const nav = useNavigate();
   const [busy, setBusy] = useState(null), [msg, setMsg] = useState(null);
   const [files, setFiles] = useState({ session: null, plan: null });
@@ -66,6 +66,13 @@ export default function Walks() {
             <button className="btn ghost" disabled={!online || !!busy} onClick={uploadDemo} title={online ? '' : 'Needs the laptop server'}>Upload to server</button>
           </div>
         </li>
+        {samples.map(x => (
+          <li key={x.id} className={walk?.id === x.id ? 'current' : ''}>
+            <div className="w-main"><b>{x.label}</b><span className="muted">{x.blurb} Made-up readings.</span></div>
+            <div className="w-tags"><span className="kind wifi">Wi-Fi</span><span className="kind cell">Jio</span><span className="kind cell">Airtel</span></div>
+            <div className="w-act"><button className="btn" onClick={() => openAndGo(x.src)}>Open</button></div>
+          </li>
+        ))}
         {(walks || []).map(w => (
           <li key={w.id} className={walk?.id === w.id ? 'current' : ''}>
             <div className="w-main"><b>{walkLabel(w)}</b><span className="muted">{w.floor_id ? `Floor ${w.floor_id}, ` : ''}{w.duration_s >= 60 ? `${Math.round(w.duration_s / 60)} min` : `${w.duration_s} s`} walked</span></div>

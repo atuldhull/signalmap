@@ -14,15 +14,18 @@ const ThreeD = lazy(() => import('./pages/ThreeD.jsx'));   // three.js loads onl
 const TABS = [['/', 'Overview'], ['/map', 'Map'], ['/diagnosis', 'Diagnosis'], ['/3d', '3D'], ['/live', 'Live'], ['/walks', 'Walks'], ['/validation', 'Validation'], ['/how', 'How it works']];
 
 function WalkSwitch() {
-  const { walk, walks, open, online, loading } = useStore();
-  const opts = [{ id: 'demo', label: DEMO.label, src: DEMO }, ...(walks || []).map(w => ({ id: w.id, label: walkLabel(w), src: walkSource(w) }))];
+  const { walk, walks, samples, open, online, loading } = useStore();
+  const examples = [{ id: 'demo', label: DEMO.label, src: DEMO }, ...samples];
+  const mine = (walks || []).map(w => ({ id: w.id, label: walkLabel(w), src: walkSource(w) }));
+  const opts = [...examples, ...mine];
   return (
     <label className="walkswitch">
       <span className={`dot ${online ? 'on' : online === false ? 'off' : ''}`} title={online ? 'Laptop server connected' : 'Laptop server not reachable: demo only'} />
       <span className="sr">Open walk</span>
       <select value={walk?.id || ''} disabled={loading && !walk} onChange={e => { const o = opts.find(x => x.id === e.target.value); if (o) open(o.src); }}>
         {!walk && <option value="">Opening…</option>}
-        {opts.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+        <optgroup label="Examples">{examples.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>
+        {mine.length > 0 && <optgroup label="Walks on this laptop">{mine.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
       </select>
     </label>
   );

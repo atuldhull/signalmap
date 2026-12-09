@@ -12,6 +12,7 @@ const tried = new Set();   // walks this page already asked the server to analys
 export function StoreProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [walks, setWalks] = useState(null);          // null = not asked yet; [] = server has none
+  const [samples, setSamples] = useState([]);        // made-up walks on other layouts, shipped with the site
   const [online, setOnline] = useState(null);
   const [walk, setWalk] = useState(null);
   const [state, setState] = useState({ loading: true, error: null });
@@ -51,15 +52,19 @@ export function StoreProvider({ children }) {
       try { prof = await getJson('/contracts/profiles_v1.json'); setProfile(prof); }
       catch (e) { setState({ loading: false, error: `Could not load the thresholds (profiles_v1.json): ${e.message}` }); return; }
       const list = await refreshWalks();
+      const smp = await getJson('samples/samples.json')
+        .then(l => l.map(x => ({ ...x, src: folderSource(`samples/${x.folder}`, x.label, x.id) }))).catch(() => []);
+      setSamples(smp);
       // a link can ask for a walk: #/map?walk=latest (the phone's "Full map on laptop") or ?walk=<id>
       const want = new URLSearchParams(location.hash.split('?')[1] || '').get('walk');
       const saved = want === 'latest' ? list[0]?.id : want || localStorage.getItem(KEY), hit = list.find(w => w.id === saved);
-      if (!(hit && await open(walkSource(hit), prof))) await open(DEMO, prof);
+      const sample = smp.find(x => x.id === (want || localStorage.getItem(KEY)));
+      if (!(hit && await open(walkSource(hit), prof)) && !(sample && await open(sample.src, prof))) await open(DEMO, prof);
     })();
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const value = useMemo(() => ({ profile, walks, online, walk, ...state, target, setTarget, open, refreshWalks }),
-    [profile, walks, online, walk, state, target, open, refreshWalks]);
+  const value = useMemo(() => ({ profile, walks, samples, online, walk, ...state, target, setTarget, open, refreshWalks }),
+    [profile, walks, samples, online, walk, state, target, open, refreshWalks]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useStore = () => useContext(Ctx);

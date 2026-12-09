@@ -1,0 +1,20 @@
+[
+ {
+  "id": "sample-office",
+  "folder": "office/",
+  "label": "Sample: open-plan office",
+  "blurb": "A 36 \u00d7 24 m office: open desks, four meeting rooms and a concrete lift core. Wi-Fi from one corner."
+ },
+ {
+  "id": "sample-apartment",
+  "folder": "apartment/",
+  "label": "Sample: two-bedroom apartment",
+  "blurb": "A 14 \u00d7 10 m flat in a tower block: the router sits in a corner of the living room."
+ },
+ {
+  "id": "sample-ward",
+  "folder": "ward/",
+  "label": "Sample: L-shaped hospital ward",
+  "blurb": "Two wings of patient rooms around a nurses' station; one access point at the far end of wing A."
+ }
+]
