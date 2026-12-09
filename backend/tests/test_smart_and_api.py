@@ -126,3 +126,11 @@ def test_walk_api_for_the_dashboard():
     # The dashboard itself and the profile it reads.
     assert c.get("/web/").status_code == 200
     assert c.get("/contracts/profiles_v1.json").json()["version"]
+
+
+def test_one_address_opens_the_site():
+    c = TestClient(app)
+    for old in ("/", "/web/", "/web/index.html"):
+        r = c.get(old, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == "/web/site/", old
+    assert c.get("/web/house.html").status_code == 200        # still served: the site's 3D tab embeds it

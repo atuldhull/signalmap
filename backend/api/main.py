@@ -14,7 +14,7 @@ from typing import Literal
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, Field, ValidationError
@@ -328,6 +328,18 @@ def report(run_id: str, validation_id: str | None = None) -> FileResponse:
     return FileResponse(path, media_type="application/pdf", filename=f"signalmap-{run_id}.pdf")
 
 
-# The dashboard and the contracts it reads (profiles_v1.json), so http://<laptop>:8000/web/ works on its own.
+# One address for everything: http://<laptop>:8000/ opens the site (all pages are tabs in it); the old
+# dashboard addresses forward there too. Declared before the /web mount so they win over the static files.
+SITE = "/web/site/"
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/web/", include_in_schema=False)
+@app.get("/web/index.html", include_in_schema=False)
+def site_home() -> RedirectResponse:
+    return RedirectResponse(SITE)
+
+
+# The site, the 3D files it reuses and the contracts it reads (profiles_v1.json).
 app.mount("/web", StaticFiles(directory=CONTRACTS.parent / "web", html=True, check_dir=False), name="web")
 app.mount("/contracts", StaticFiles(directory=CONTRACTS, check_dir=False), name="contracts")

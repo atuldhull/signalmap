@@ -1,6 +1,7 @@
 // 3D: the open walk's map raised into a model (web/terrain.js, shared with the old dashboard),
 // or the example two-floor house you can walk through (web/house.html).
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { createTerrain } from '../../../web/terrain.js';
 import { Scale, TargetPicker } from '../components/ui.jsx';
 import { bandFor, bands, cellAt, heatCanvas, interp, nameOf, pct, PROBLEM, ramp, valueGrid } from '../lib/signal.js';
@@ -50,7 +51,8 @@ function WalkModel() {
 }
 
 export default function ThreeD() {
-  const [mode, setMode] = useState('walk');
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState(params.get('view') === 'house' ? 'house' : 'walk');   // #/3d?view=house opens the example house
   return (
     <div className="page threed">
       <header className="page-head row">

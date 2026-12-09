@@ -84,7 +84,7 @@ export default function Validation() {
         <>
           <div className="val-actions">
             <button className="btn primary" disabled={busy} onClick={run}>{busy ? 'Running cross-validation…' : rec ? 'Run it again' : `Validate ${nameOf(res.target)}`}</button>
-            <a className="btn" href={`/report/${encodeURIComponent(res.run_id)}${rec ? `?validation_id=${encodeURIComponent(rec.validation_id)}` : ''}`} target="_blank" rel="noreferrer">Download the PDF report</a>
+            <a className="btn" href={`/report/${encodeURIComponent(res.run_id)}${rec ? `?validation_id=${encodeURIComponent(rec.validation_id)}` : ''}`} download>Download the PDF report</a>
           </div>
           {err && <div className="banner bad">{err}</div>}
           {!rec && !busy && <p className="muted">No validation logged for this map yet. It takes a few seconds.</p>}
