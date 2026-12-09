@@ -100,6 +100,7 @@ fun FloorPlanScreen(
     var size by remember { mutableStateOf(IntSize.Zero) }
     var tool by remember { mutableStateOf(Tool.NONE) }
     var pending by remember { mutableStateOf(listOf<Pt>()) }
+    var askBlank by remember { mutableStateOf(false) }               // size of a blank floor (no plan to hand)
     var dialog by remember { mutableStateOf<Tool?>(null) }      // SCALE: ask distance, REF: ask x,y
     var dwellLeft by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf("") }
@@ -147,6 +148,12 @@ fun FloorPlanScreen(
         if (uri != null) runCatching { FloorState.load(ctx, uri) }
             .onSuccess { view = null; tool = Tool.NONE; walked = false; message = "Now calibrate: open Calibrate and pick 2-point scale" }
             .onFailure { message = "Could not open that image: ${it.message}" }
+    }
+
+    fun openSample() {
+        runCatching { FloorState.loadSample(ctx) }
+            .onSuccess { view = null; walked = false; message = "Sample floor ready (48 × 30 m, calibrated). Press Start walk" }
+            .onFailure { message = "Could not open the sample floor: ${it.message}" }
     }
 
     fun fitView() {
@@ -298,10 +305,11 @@ fun FloorPlanScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val editable = image != null && !surveying && tool == Tool.NONE
-            FilledTonalButton(enabled = !surveying && tool == Tool.NONE, onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) {
-                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(if (image == null) "Load plan" else "Change plan")
-            }
+            Menu(if (image == null) "Load plan" else "Change plan", !surveying && tool == Tool.NONE, listOf(
+                "Photo of a plan" to { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                "Blank floor (no plan)" to { askBlank = true },
+                "Sample floor" to ::openSample,
+            ))
             Menu("Calibrate", editable, listOf("2-point scale" to { startTool(Tool.SCALE) }, "Reference points (≥ 3)" to { startTool(Tool.REF) }))
             Menu("Draw", editable && calibrated, listOf(
                 "Walkable area" to { startTool(Tool.AREA) }, "Walls" to { startTool(Tool.WALL) }, "Room" to { startTool(Tool.ROOM) },
@@ -312,7 +320,7 @@ fun FloorPlanScreen(
             append(when {
                 dwellLeft > 0 -> "Hold still… ${dwellLeft} s left"
                 message.isNotEmpty() -> message
-                image == null -> "Step 1: load a plan of the floor, or try the sample floor"
+                image == null -> "Step 1: load a plan of the floor, or start a blank floor if you have none"
                 !calibrated -> "Step 2: Calibrate. Tap two points on the plan and type the real distance between them"
                 surveying && FloorState.taps.isEmpty() -> "Tap the plan where you are standing to begin"
                 surveying && follow -> "The dot follows your steps. Tap the plan only if it drifts"
@@ -333,11 +341,8 @@ fun FloorPlanScreen(
             Box(Modifier.fillMaxSize()) {
                 if (image == null) EmptyPlan(
                     onLoad = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-                    onSample = {
-                        runCatching { FloorState.loadSample(ctx) }
-                            .onSuccess { view = null; walked = false; message = "Sample floor ready (48 × 30 m, calibrated). Press Start walk" }
-                            .onFailure { message = "Could not open the sample floor: ${it.message}" }
-                    },
+                    onBlank = { askBlank = true },
+                    onSample = ::openSample,
                 )
                 else PlanCanvas()
                 if (image != null) Surface(
@@ -381,6 +386,18 @@ fun FloorPlanScreen(
                 }
             }
         }
+    }
+
+    if (askBlank) NumberDialog("Blank floor: its size", listOf("Width (m)", "Length (m)")) { vals ->
+        askBlank = false
+        if (vals == null) return@NumberDialog
+        if (vals.any { it < 2.0 || it > 200.0 }) { message = "⚠ Use a size between 2 and 200 m each way"; return@NumberDialog }
+        runCatching { FloorState.loadBlank(ctx, vals[0], vals[1]) }
+            .onSuccess {
+                view = null; walked = false
+                message = "Blank %s × %s m floor ready. Sketch walls with Draw → Walls, or press Start walk".format(fmtM(vals[0]), fmtM(vals[1]))
+            }
+            .onFailure { message = "Could not make the blank floor: ${it.message}" }
     }
 
     when (dialog) {
@@ -481,8 +498,10 @@ private fun Fact(label: String, value: String, color: Color = MaterialTheme.colo
     }
 }
 
+private fun fmtM(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(v)
+
 @Composable
-private fun EmptyPlan(onLoad: () -> Unit, onSample: () -> Unit) {
+private fun EmptyPlan(onLoad: () -> Unit, onBlank: () -> Unit, onSample: () -> Unit) {
     // scrolls when the box is short (small phone, large text) so the buttons are never cut off; centred otherwise
     BoxWithConstraints(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(20.dp),
@@ -500,8 +519,13 @@ private fun EmptyPlan(onLoad: () -> Unit, onSample: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Button(onClick = onLoad) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Load floor plan") }
         Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onBlank) { Text("No plan? Start a blank floor") }
+        Text("Type the room or flat size in metres, then sketch the walls or just walk.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onSample) { Text("Try the sample floor") }
-        Text("No plan to hand? A ready-made 48 × 30 m floor, already calibrated.",
+        Text("A ready-made 48 × 30 m floor, already calibrated.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp))
     }

@@ -24,6 +24,7 @@ object FloorState {
     private const val MAX_SIDE_PX = 4096
     private const val SAMPLE_ASSET = "sample_floor.png"
     private const val SAMPLE_M_PER_PX = 0.02
+    private const val BLANK_LONG_SIDE_PX = 1600.0
     // walls of the sample floor in metres (x0, y0, x1, y1), as in contracts/fixtures/make_fixtures.py
     private val SAMPLE_WALLS: List<List<Double>> =
         listOf(10.0, 20.0, 30.0, 40.0).flatMap { x -> listOf(listOf(x, 0.0, x, 13.0), listOf(x, 17.0, x, 30.0)) } +
@@ -72,6 +73,29 @@ object FloorState {
         calibPoints += CalibPoint(bmp.width.toDouble(), 0.0, bmp.width * SAMPLE_M_PER_PX, 0.0)
         area += listOf(px(0.0, 0.0), px(48.0, 0.0), px(48.0, 30.0), px(0.0, 30.0))
         SAMPLE_WALLS.forEach { (x0, y0, x1, y1) -> walls += px(x0, y0) to px(x1, y1) }
+    }
+
+    /**
+     * A blank sheet of [wM] × [hM] metres for a home with no plan: calibrated at once, so the user can walk at
+     * once, or first sketch the walls with Draw. Pace the size out (one long step ≈ 0.75 m) or measure it.
+     */
+    fun loadBlank(ctx: Context, wM: Double, hM: Double) {
+        val mpp = maxOf(wM, hM) / BLANK_LONG_SIDE_PX
+        val w = (wM / mpp).toInt().coerceAtLeast(1); val h = (hM / mpp).toInt().coerceAtLeast(1)
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bmp).apply {
+            drawColor(android.graphics.Color.WHITE)
+            drawRect(4f, 4f, w - 4f, h - 4f, android.graphics.Paint().apply {
+                style = android.graphics.Paint.Style.STROKE; strokeWidth = 8f; color = android.graphics.Color.BLACK })
+        }
+        val file = java.io.File(ctx.cacheDir, "blank_floor.png")   // the walk upload reads the plan through a Uri
+        file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        image = bmp.asImageBitmap(); imageUri = Uri.fromFile(file); floorId = "blank-${System.currentTimeMillis() / 1000}"
+        listOf(calibPoints, area, walls, rooms, taps, tapColors).forEach { it.clear() }
+        affine = Affine.scale(mpp); rmseM = null
+        calibPoints += CalibPoint(0.0, 0.0, 0.0, 0.0)
+        calibPoints += CalibPoint(w.toDouble(), 0.0, w * mpp, 0.0)
+        area += listOf(Pt(0.0, 0.0), Pt(w.toDouble(), 0.0), Pt(w.toDouble(), h.toDouble()), Pt(0.0, h.toDouble()))
     }
 
     fun toMetres(p: Pt): Pt? = affine?.apply(p)
