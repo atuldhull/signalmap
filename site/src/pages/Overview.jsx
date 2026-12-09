@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import PlanMap from '../components/PlanMap.jsx';
+import Thumb from '../components/Thumb.jsx';
 import { useReplay } from '../components/ui.jsx';
 import { coverage, insight, kindOf, nameOf, valueGrid, walkerAt, zoneStats } from '../lib/signal.js';
 import { useResult, useStore } from '../lib/store.jsx';
@@ -71,6 +72,7 @@ export default function Overview() {
             return (
               <li key={res.target}>
                 <Link to="/map" onClick={() => setTarget(res.target)}>
+                  <Thumb walk={walk} res={res} />
                   <span className="who"><span className={`kind ${kindOf(res.target)}`}>{kindOf(res.target) === 'wifi' ? 'Wi-Fi' : 'Mobile'}</span>{res.target.slice(5)}</span>
                   <span className="big num">{c.good}<small>%</small></span>
                   <span className="desc">of {c.surveyedM2} m² is good or better{c.median != null ? `, median ${Math.round(c.median)} dBm` : ''}</span>

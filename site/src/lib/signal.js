@@ -86,7 +86,7 @@ export function valueGrid(walk, res) {
   const v = new Float32Array(nx * ny).fill(NaN), visited = new Uint8Array(nx * ny), t = new Float32Array(nx * ny).fill(Infinity);
   const pos = walk.sessions[0].positions.filter(p => [p.x_m, p.y_m, p.t_ms].every(Number.isFinite));
   res.cells.forEach(c => {
-    if (c.class === 'INSUFFICIENT' || !Number.isFinite(c.value)) return;
+    if (!Number.isFinite(c.value)) return;   // too few spots for a verdict is still an estimate: drawn, faded by trust
     const i = Math.round(c.x / g), j = Math.round(c.y / g), k = j * nx + i;
     if (i < 0 || j < 0 || i >= nx || j >= ny) return;
     v[k] = c.value; visited[k] = 1; t[k] = reachedAt(pos, (i + 0.5) * g, (j + 0.5) * g);
