@@ -51,6 +51,8 @@ export default function How() {
         <ul>
           <li><b>“5G not reported” is the phone, not the network.</b> Many phones on 5G NSA report only the 4G anchor; the map says so instead of calling it a gap.</li>
           <li><b>One walk is a first look.</b> Zones from a single walk carry low confidence until the area is walked again.</li>
+          <li><b>Indoors there is no GPS, so position comes from your taps and your steps.</b> In a simulated walk with a noisy compass, steps between taps stayed within about 0.6&nbsp;m (worst 1.1&nbsp;m); a straight line between the same taps was off by 4.8&nbsp;m. Tap again at any corner where the dot drifts.</li>
+          <li><b>Android limits Wi-Fi scans to 4 every 2 minutes.</b> The network you are connected to is still read every second; other access points need Developer options → Wi-Fi scan throttling turned off. The app shows this in Settings.</li>
           <li><b>Different phones read differently.</b> A device offset is measured on the Validation tab before two phones' maps are compared.</li>
         </ul>
       </section>
