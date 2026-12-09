@@ -14,6 +14,10 @@ export async function getJson(url, opts) {
   if (!r.ok) {
     let msg = `${r.status}`;
     try { const j = await r.json(); msg = j.detail || j.error || msg; } catch { /* not json */ }
+    if (msg && typeof msg === 'object' && msg.message) {   // the server's {message, errors[]}: say the first few in words
+      const errs = (msg.errors || []).slice(0, 3).map(e => String(e).replace(/^:\s*/, ''));
+      msg = `${msg.message}${errs.length ? ` (${errs.join('; ')}${msg.errors.length > 3 ? `; and ${msg.errors.length - 3} more` : ''})` : ''}`;
+    }
     throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
   }
   return r.json();
