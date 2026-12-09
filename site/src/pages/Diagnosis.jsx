@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PlanMap from '../components/PlanMap.jsx';
 import { Empty, Evidence } from '../components/ui.jsx';
-import { getJson, insight, nameOf, PROBLEM, zoneStats, sentence } from '../lib/signal.js';
+import { getJson, insight, METRIC_NAME, minus, nameOf, otherSims, PROBLEM, zoneStats, sentence } from '../lib/signal.js';
 import { useStore } from '../lib/store.jsx';
 
 const STATUS = { improved: ['Better', '#62e3b5'], deteriorated: ['Worse', '#d7191c'], unchanged: ['No real change', '#5b6488'], not_comparable: ['Not comparable', 'transparent'] };
@@ -88,6 +88,14 @@ export default function Diagnosis() {
                 <div><dt>Area</dt><dd className="num">{s.areaM2} m²</dd></div>
                 <div><dt>Spots</dt><dd className="num">{z.n_spots ?? 0}</dd></div>
               </dl>
+              {otherSims(walk, r, z).map(o => (
+                <p key={o.name} className="othersim">
+                  <b>{o.name} here:</b> {o.median == null ? 'not measured in this zone.' : <>
+                    <span className="num">{minus(o.median)} dBm</span> <span className="lvl"><i style={{ background: o.band.color }} />{o.band.name}</span>
+                    {o.delta == null ? ` (${METRIC_NAME[o.metric]}; a different measure from ${r.target.slice(5)}, so no dB difference is given).`
+                      : Math.abs(o.delta) < 3 ? ', about the same.' : `, ${Math.abs(o.delta)} dB ${o.delta > 0 ? 'stronger' : 'weaker'} (both ${METRIC_NAME[o.metric]}).`}</>}
+                </p>
+              ))}
               <p className="small muted">{sentence(z.reason)}</p>
               <Evidence z={z} />
               <p className="next"><b>Next step.</b> {why[1]}</p>

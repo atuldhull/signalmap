@@ -361,3 +361,6 @@ iframe.house { width: 100%; height: min(78vh, 820px); border: 1px solid var(--li
 .three canvas { cursor: grab; }
 .three canvas:active { cursor: grabbing; }
 .zone3d { position: absolute; left: 0; top: 0; pointer-events: none; background: rgba(13, 18, 32, 0.88); color: var(--paper); border-radius: 6px; padding: 2px 8px; font: 600 12px var(--sans); white-space: nowrap; }
+
+.othersim { font-size: 0.95rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line-2); border-radius: 8px; }
+.othersim .lvl { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; }

@@ -222,6 +222,24 @@ export function zoneStats(res, z) {
   return { median: v.length ? Math.round(v[Math.floor(v.length / 2)]) : null, areaM2: inside.filter(c => PROBLEM[c.class]).length * res.cell_m ** 2, centre: [(x0 + x1) / 2, (y0 + y1) / 2] };
 }
 
+/** Which measure a mobile map is on: 5G SS-RSRP if most serving rows carry it, else LTE RSRP (same rule as the quick maps). */
+export function cellMetric(walk, res) {
+  if (res.metric) return res.metric;
+  const name = res.target.slice(5), rows = walk.sessions.flatMap(x => x.cell).filter(c => c.serving && c.operator === name);
+  return rows.filter(c => c.ss_rsrp != null).length > rows.length / 2 ? 'nr_ss_rsrp' : 'lte_rsrp';
+}
+export const METRIC_NAME = { nr_ss_rsrp: '5G SS-RSRP', lte_rsrp: 'LTE RSRP', wifi_rssi: 'Wi-Fi RSSI' };
+/** The other operators in a mobile zone: their typical signal there, and a dB difference only when both use the same measure. */
+export function otherSims(walk, res, z) {
+  if (kindOf(res.target) !== 'cell') return [];
+  const mine = zoneStats(res, z), m = cellMetric(walk, res), b = bands(walk.profile, res.target);
+  return walk.results.filter(r => kindOf(r.target) === 'cell' && r.target !== res.target).map(r => {
+    const o = zoneStats(r, z), om = cellMetric(walk, r);
+    return { name: r.target.slice(5), median: o.median, band: o.median != null ? bandFor(o.median, b) : null, metric: om,
+             delta: o.median != null && mine.median != null && om === m ? o.median - mine.median : null };
+  });
+}
+
 // ---------- quick maps for a walk with no analysis yet (port of web/quick.js) ----------
 // The same plain IDW as contracts/fixtures/make_fixtures.py. Only ever WEAK with LOW confidence, never OUTAGE.
 export function quickResults(sessions, profile) {
