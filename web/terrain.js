@@ -313,16 +313,35 @@ export function createTerrain(el) {
     const { w, h } = o;
 
     // the floor: a slab lying on the table, the plan on top, the heatmap painted over it
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, h), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }));
-    slab.position.set(w / 2, -0.151, h / 2);
+    // with a walkable-area outline (an L-shaped building, say) slab and plan take that shape, not the bounding box
+    const ol = Array.isArray(o.outline) && o.outline.length >= 3 && o.outline.every(p => Array.isArray(p) && p.every(Number.isFinite)) ? o.outline : null;
+    const shape = ol && new THREE.Shape(ol.map(([x, y]) => new THREE.Vector2(x, -y)));
+    const slabMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    let slab;
+    if (shape) {
+      slab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false }), slabMat);
+      slab.rotation.x = -Math.PI / 2; slab.position.y = -0.301;
+    } else {
+      slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, h), slabMat);
+      slab.position.set(w / 2, -0.151, h / 2);
+    }
     slab.castShadow = slab.receiveShadow = true;
     const table = new THREE.Mesh(new THREE.PlaneGeometry(w * 4, h * 4), new THREE.ShadowMaterial({ opacity: 0.16 }));
     table.rotation.x = -Math.PI / 2; table.position.set(w / 2, -0.31, h / 2); table.receiveShadow = true;
     const tex = new THREE.TextureLoader().load(o.imageUrl, t => { if (mine === group) planLoaded(t.image); });
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-    floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.set(w / 2, 0, h / 2); floorMesh.receiveShadow = true;
+    const floorMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+    if (shape) {
+      const fg = new THREE.ShapeGeometry(shape), p = fg.attributes.position, uv = fg.attributes.uv;
+      for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w, 1 + p.getY(i) / h);   // the plan picture, as on the plane
+      floorMesh = new THREE.Mesh(fg, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+    } else {
+      floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), floorMat);
+      floorMesh.rotation.x = -Math.PI / 2; floorMesh.position.set(w / 2, 0, h / 2);
+    }
+    floorMesh.receiveShadow = true;
     heatTex = new THREE.CanvasTexture(o.heat);
     heatTex.colorSpace = THREE.SRGBColorSpace;
     heatTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -337,7 +356,6 @@ export function createTerrain(el) {
     const capMat = new THREE.MeshStandardMaterial({ color: INK, roughness: 0.6 });
     let segs = [];
     (o.walls || []).forEach(line => Array.isArray(line) && line.forEach((p, i) => { if (i) segs.push([line[i - 1], p, WALL_T]); }));
-    const ol = Array.isArray(o.outline) && o.outline.length >= 3 ? o.outline : null;
     const drawn = segs.length;
     (ol || []).forEach((p, i) => segs.push([p, ol[(i + 1) % ol.length], OUTER_T]));
     segs = segs.filter(([a, b]) => Array.isArray(a) && Array.isArray(b) && [a[0], a[1], b[0], b[1]].every(Number.isFinite)
