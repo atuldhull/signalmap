@@ -388,10 +388,10 @@ fun FloorPlanScreen(
         }
     }
 
-    if (askBlank) NumberDialog("Blank floor: its size", listOf("Width (m)", "Length (m)")) { vals ->
+    if (askBlank) NumberDialog("Blank floor: its size", listOf("Width", "Length"), feetChoice = true) { vals ->
         askBlank = false
         if (vals == null) return@NumberDialog
-        if (vals.any { it < 2.0 || it > 200.0 }) { message = "⚠ Use a size between 2 and 200 m each way"; return@NumberDialog }
+        if (vals.any { it < 2.0 || it > 200.0 }) { message = "⚠ Use a size between 2 and 200 m (7 and 650 ft) each way"; return@NumberDialog }
         runCatching { FloorState.loadBlank(ctx, vals[0], vals[1]) }
             .onSuccess {
                 view = null; walked = false
@@ -520,7 +520,7 @@ private fun EmptyPlan(onLoad: () -> Unit, onBlank: () -> Unit, onSample: () -> U
         Button(onClick = onLoad) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Load floor plan") }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(onClick = onBlank) { Text("No plan? Start a blank floor") }
-        Text("Type the room or flat size in metres, then sketch the walls or just walk.",
+        Text("Type the room or flat size (metres or feet), then sketch the walls or just walk.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(10.dp))
@@ -557,10 +557,13 @@ private fun Steps(current: Int) {
     }
 }
 
-/** Asks for one or more decimal numbers; returns null on cancel. */
+private const val FT_M = 0.3048
+
+/** Asks for one or more decimal numbers; returns null on cancel (with feetChoice: in metres, converted from feet if chosen). */
 @Composable
-private fun NumberDialog(title: String, labels: List<String>, onDone: (List<Double>?) -> Unit) {
+private fun NumberDialog(title: String, labels: List<String>, feetChoice: Boolean = false, onDone: (List<Double>?) -> Unit) {
     val texts = remember { mutableStateListOf(*Array(labels.size) { "" }) }
+    var feet by remember { mutableStateOf(false) }   // Indian plots are often given in feet (a "30 × 40 site")
     val vals = texts.map(::parseDecimal)
     val ok = vals.all { it != null } && (labels.size > 1 || (vals[0] ?: 0.0) > 0)
     AlertDialog(
@@ -568,13 +571,19 @@ private fun NumberDialog(title: String, labels: List<String>, onDone: (List<Doub
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (feetChoice) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val tick = @Composable { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
+                    val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    FilterChip(!feet, { feet = false }, label = { Text("Metres") }, leadingIcon = if (!feet) tick else null, colors = colors)
+                    FilterChip(feet, { feet = true }, label = { Text("Feet") }, leadingIcon = if (feet) tick else null, colors = colors)
+                }
                 labels.forEachIndexed { i, l ->
                     OutlinedTextField(texts[i], { texts[i] = it }, label = { Text(l) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 }
             }
         },
-        confirmButton = { TextButton(enabled = ok, onClick = { onDone(vals.filterNotNull()) }) { Text("OK") } },
+        confirmButton = { TextButton(enabled = ok, onClick = { onDone(vals.filterNotNull().map { if (feet) it * FT_M else it }) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )
 }
