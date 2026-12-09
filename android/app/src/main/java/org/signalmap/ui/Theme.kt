@@ -12,8 +12,16 @@ import androidx.compose.ui.text.font.FontWeight
 import org.signalmap.R
 
 // Same identity as the web site and pitch deck: dark ink ground, warm off-white text, mint for measured / live.
-// The plan itself stays a white sheet (it is the user's picture); Ink is what is drawn on that sheet.
+// The plan is drawn like the web site's: brightness inverted (hues kept) and screened onto a navy sheet, so white
+// paper becomes the sheet and dark lines become light. Ink is kept for anything drawn on a white background.
 val Ink = Color(0xFF1B1F3B)
+val PlanSheet = Color(0xFF151C30)
+/** Inverts brightness and keeps hue: c + 255 − 2·luma, per channel. */
+val PlanInvert = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+    0.402f, -1.174f, -0.228f, 0f, 255f,
+    -0.598f, -0.174f, -0.228f, 0f, 255f,
+    -0.598f, -1.174f, 0.772f, 0f, 255f,
+    0f, 0f, 0f, 1f, 0f)))
 val Night = Color(0xFF0D1220)
 val Night2 = Color(0xFF131A2D)
 val Night3 = Color(0xFF1B2340)

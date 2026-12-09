@@ -23,6 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -45,16 +49,18 @@ import org.signalmap.collect.SurveyRuntime
 import org.signalmap.engine.GridPreview
 import kotlin.math.roundToInt
 import android.net.Uri
+import org.signalmap.ui.PlanInvert
+import org.signalmap.ui.PlanSheet
 
 private val TAP_COLOR = Color(0xFF1B1F3B)
 private val PENDING_COLOR = Color(0xFFD7191C)
 private val AREA_COLOR = Color(0xFF2C7BB6)
-private val WALL_COLOR = Color(0xFF1B1F3B)
-private val ROOM_COLOR = Color(0xFF5D3A9B)
+private val WALL_COLOR = Color(0xFFEEE9DF)
+private val ROOM_COLOR = Color(0xFFB2A1E0)
 const val DWELL_S = 10
 private const val RMSE_WARN_M = 1.0
 private const val GRID_M = 2.0
-private val GRID_COLOR = Color(0x141B1F3B)
+private val GRID_COLOR = Color(0x14EEE9DF)
 private const val HEAT_ALPHA = 0.6f
 
 /** B's on-device preview grid for the radio shown in the meter, with the colour for a value. */
@@ -229,12 +235,13 @@ fun FloorPlanScreen(
         ) {
             val v = view ?: return@Canvas
             val img = image ?: return@Canvas
-            // the plan as a white sheet lying on the table: soft shadow, then the drawing
+            // the plan as a dark sheet (as on the web site): shadow, navy sheet, then the drawing inverted and screened on
             val sx = v.offX.toFloat(); val sy = v.offY.toFloat()
             val sw = (img.width * v.scale).toFloat(); val sh = (img.height * v.scale).toFloat()
-            drawRect(Color(0x141B1F3B), Offset(sx + 2.dp.toPx(), sy + 5.dp.toPx()), Size(sw, sh))
+            drawRect(Color(0x66000000), Offset(sx + 2.dp.toPx(), sy + 5.dp.toPx()), Size(sw, sh))
+            drawRect(PlanSheet, Offset(sx, sy), Size(sw, sh))
             withTransform({ translate(sx, sy); scale(v.scale.toFloat(), v.scale.toFloat(), Offset.Zero) }) {
-                drawImage(img)
+                drawImage(img, alpha = 0.75f, colorFilter = PlanInvert, blendMode = BlendMode.Screen)
             }
             // 2 m survey grid (the analysis resolution), only once the plan is calibrated without rotation
             FloorState.affine?.takeIf { it.b == 0.0 && it.d == 0.0 }?.let { t ->
@@ -275,6 +282,11 @@ fun FloorPlanScreen(
             polygon(pend, PENDING_COLOR, w, closed = false)
             pend.forEach { drawCircle(PENDING_COLOR, r, it) }
         }
+        // the same soft glow over the heat as on the web site (blur needs Android 12+, a no-op before)
+        val glowView = view; val glowHeat = heatLayer; val glowInv = FloorState.affine?.inverse()
+        if (glowView != null && glowHeat != null && glowInv != null && image != null) Canvas(
+            Modifier.fillMaxSize().clipToBounds().padding(8.dp).blur(18.dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = 0.5f }
+        ) { drawHeat(glowHeat, glowInv) { p -> glowView.toScreen(p).let { Offset(it.x.toFloat(), it.y.toFloat()) } } }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {

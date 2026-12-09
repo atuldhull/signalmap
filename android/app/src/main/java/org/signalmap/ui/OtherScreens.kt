@@ -139,7 +139,9 @@ private fun WalkPreview(w: WalkInfo) {
     Canvas(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         val k = minOf(size.width / plan.width, size.height / plan.height)
         val ox = (size.width - plan.width * k) / 2; val oy = (size.height - plan.height * k) / 2
-        drawImage(plan, dstOffset = IntOffset(ox.toInt(), oy.toInt()), dstSize = IntSize((plan.width * k).toInt(), (plan.height * k).toInt()))
+        drawRect(PlanSheet, Offset(ox.toFloat(), oy.toFloat()), androidx.compose.ui.geometry.Size((plan.width * k).toFloat(), (plan.height * k).toFloat()))
+        drawImage(plan, dstOffset = IntOffset(ox.toInt(), oy.toInt()), dstSize = IntSize((plan.width * k).toInt(), (plan.height * k).toInt()),
+            alpha = 0.75f, colorFilter = PlanInvert, blendMode = androidx.compose.ui.graphics.BlendMode.Screen)
         val pts = w.taps.map { Offset((ox + it.x * k).toFloat(), (oy + it.y * k).toFloat()) }
         pts.zipWithNext { a, b -> drawLine(teal, a, b, 3.dp.toPx(), cap = StrokeCap.Round) }
         pts.forEach { drawCircle(teal, 3.5.dp.toPx(), it) }
