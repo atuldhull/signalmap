@@ -69,4 +69,42 @@ class StepTrackerTest {
         assertTrue(tail.zipWithNext().all { (a, b) -> b.uncM > a.uncM })
         assertEquals(0.0, hypot(tail.last().yM!!, 0.0), 1e-9)
     }
+
+    /**
+     * Accuracy with realistic noise: compass heading ±8° per step and 10° off after the first corner, stride 0.75 m ±5 %. Taps only at the start, the
+     * first corner and the end of an L-shaped second leg (12 m south, then 15 m west). A straight line between the
+     * last two taps cuts the corner; the steps follow it. Prints the errors so they can be quoted.
+     */
+    @Test fun stepsFollowACornerThatTapsAloneCut() {
+        val rnd = java.util.Random(42)
+        val t = StepTracker()
+        var x = 0.0; var y = 0.0; var ms = 0L
+        val truth = mutableMapOf<Long, Pair<Double, Double>>()
+        fun go(n: Int, planAngle: Double, biasDeg: Double = 0.0) = repeat(n) {
+            ms += 600
+            val s = 0.75 * (1 + 0.05 * rnd.nextGaussian())
+            x += s * kotlin.math.cos(planAngle); y += s * kotlin.math.sin(planAngle)
+            truth[ms] = x to y
+            t.step(ms, planAngle - off + Math.toRadians(biasDeg + 8.0 * rnd.nextGaussian()))
+        }
+        t.tap(Anchor(0, 0.0, 0.0, "tap"), 1.0)
+        go(27, 0.0)                                           // about 20 m east: rotation and stride learned here
+        val corner = Anchor(ms + 300, x, y, "tap"); ms += 300
+        t.tap(corner, 1.0)
+        go(16, PI / 2, 10.0); go(20, PI, 10.0)                // 12 m south, 15 m west, compass off by 10° (steel, wiring), no tap at the second corner
+        val end = Anchor(ms + 300, x, y, "tap")
+        val leg = t.tap(end, 1.0)!!
+
+        val stepErr = leg.map { f -> truth.getValue(f.tMs).let { (tx, ty) -> hypot(f.xM!! - tx, f.yM!! - ty) } }.sorted()
+        val lineErr = leg.map { f ->
+            val k = (f.tMs - corner.tMs).toDouble() / (end.tMs - corner.tMs)
+            truth.getValue(f.tMs).let { (tx, ty) -> hypot(corner.xM + k * (end.xM - corner.xM) - tx, corner.yM + k * (end.yM - corner.yM) - ty) }
+        }.sorted()
+        val med = { e: List<Double> -> e[e.size / 2] }
+        println("steps: median %.2f m, max %.2f m; straight line: median %.2f m, max %.2f m"
+            .format(med(stepErr), stepErr.last(), med(lineErr), lineErr.last()))
+        assertTrue(med(stepErr) < 1.0)
+        assertTrue(stepErr.last() < 2.5)
+        assertTrue(med(lineErr) > 3 * med(stepErr))
+    }
 }
